@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Archive, Users } from "lucide-react";
+import { Activity, Archive, BookOpen, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 const NAV: NavItem[] = [
   { href: "/klanten", label: "Klanten", icon: Users },
   { href: "/archief", label: "Performance Archive", icon: Archive },
+  { href: "/kennisbank", label: "Kennisbank", icon: BookOpen },
   { href: "/", label: "Systeemstatus", icon: Activity },
 ];
 

@@ -9,7 +9,7 @@ Bouwplan: zie het document "FITLY OS – Fase 1 bouwplan".
 | 2. Huisstijl en app-shell | Klaar: Poppins, #FED600, navigatie, componenten, app-icoon |
 | 3. Klantprofielen | Klaar: lijst met statusfilter en zoeken, profiel met contracten, garantie, koppelingen, team en datagaten. 5 klanten geladen |
 | 4. Performance Archive | Klaar: overzicht per klant per periode met bron, CSV-import met kolomkoppeling en voorbeeld, PDF-rapport opslaan. Meta-maandcijfers (aug–nov 2026) van 5 klanten geladen. Nog te doen: Performance Reports van Balans en Momentum importeren |
-| 5. Kennisbank-structuur | Nog niet gestart |
+| 5. Kennisbank-structuur | Klaar: 111 creatives met tekst en GHL-resultaat (leads, intakes, klanten, dealwaarde), boodschap-analyse, learnings/scripts/funnels toevoegen met bewijsniveau en tags. Spend per ad volgt met de Meta-sync (fase 2) |
 | 6. Integraties voorbereid | Nog niet gestart |
 
 ## Open punten
