@@ -16,6 +16,9 @@ const RENEWAL: Record<string, string> = {
   stopt: "Stopt",
 };
 
+/** First day of stored GHL leads (one-off import of 27-11-2026). */
+const GHL_DATA_START = "2026-08-01";
+
 type Verdict = { label: string; tone: "good" | "warn" | "bad" | "neutral" };
 
 export default async function GuaranteesPage() {
@@ -37,7 +40,9 @@ export default async function GuaranteesPage() {
     const hasGhl = Boolean(c.ghl_location_id);
     let achieved: number | null = null;
     let clientsWon = 0;
-    if (contract && hasGhl) {
+    // GHL leads are only stored from GHL_DATA_START: an earlier contract cannot be measured.
+    const covered = Boolean(contract && contract.start_date >= GHL_DATA_START);
+    if (contract && hasGhl && covered) {
       const inPeriod = (won ?? []).filter(
         (l) => l.client_id === c.id && l.client_date && l.client_date >= contract.start_date && (!contract.end_date || l.client_date <= contract.end_date),
       );
@@ -57,7 +62,8 @@ export default async function GuaranteesPage() {
     let verdict: Verdict;
     if (!contract) verdict = { label: "Geen contract", tone: "neutral" };
     else if (target === null) verdict = { label: "Geen garantiedoel", tone: "neutral" };
-    else if (achieved === null) verdict = { label: "Niet meetbaar (geen GHL)", tone: "neutral" };
+    else if (!hasGhl) verdict = { label: "Niet meetbaar (geen GHL)", tone: "neutral" };
+    else if (achieved === null) verdict = { label: "Niet meetbaar (GHL-data vanaf 1-8-2026)", tone: "neutral" };
     else if (achieved >= target) verdict = { label: "Gehaald", tone: "good" };
     else if (!running && contract.end_date && contract.end_date < today) verdict = { label: "Afgelopen, niet gehaald", tone: "bad" };
     else if (forecast !== null && forecast >= target) verdict = { label: "Op koers", tone: "good" };
@@ -65,7 +71,7 @@ export default async function GuaranteesPage() {
     else verdict = { label: "Te vroeg om te zeggen", tone: "neutral" };
 
     const checkin = (checkins ?? []).find((k) => k.client_id === c.id) ?? null;
-    return { c, contract, target, achieved, clientsWon, forecast, total, elapsed, running, verdict, reportRevenue, spend: contract ? spendOf.get(contract.id) ?? null : null, checkin };
+    return { c, contract, covered, target, achieved, clientsWon, forecast, total, elapsed, running, verdict, reportRevenue, spend: contract ? spendOf.get(contract.id) ?? null : null, checkin };
   });
 
   const renewalsSoon = rows.filter((r) => r.contract?.end_date && daysBetween(today, r.contract.end_date) <= 30);
@@ -117,7 +123,7 @@ export default async function GuaranteesPage() {
                 <td className="px-3 py-3 text-right tabular-nums">{r.forecast !== null ? formatEuro(r.forecast) : "–"}</td>
                 <td className="px-3 py-3"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><StatusDot tone={r.verdict.tone} />{r.verdict.label}</span></td>
                 <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                  {r.spend !== null ? formatEuro(r.spend) : r.c.meta_ad_account_id ? "€ 0" : "N/B"}
+                  {r.spend !== null && r.covered ? formatEuro(r.spend) : r.c.meta_ad_account_id && r.covered ? "€ 0" : "N/B"}
                   <span className="text-muted-foreground"> / {formatEuro(r.contract?.ad_budget ?? null)}</span>
                 </td>
                 <td className="px-3 py-3">
@@ -158,7 +164,7 @@ export default async function GuaranteesPage() {
         </table>
       </Card>
       <p className="-mt-3 mb-6 text-xs text-muted-foreground">
-        Prognose = behaald tot nu toe, doorgetrokken naar de hele looptijd (vanaf dag 15). &quot;Rapport&quot; = garantie-omzet uit het Performance Report (snapshot), ter controle. Gestopte klanten staan niet in dit overzicht.
+        Meta- en GHL-data lopen vanaf 1-8-2026: oudere contracten zijn N/B, niet nul. Prognose = behaald tot nu toe, doorgetrokken naar de hele looptijd (vanaf dag 15). &quot;Rapport&quot; = garantie-omzet uit het Performance Report (snapshot), ter controle. Gestopte klanten staan niet in dit overzicht.
       </p>
 
       <div className="grid gap-6 lg:grid-cols-2">
