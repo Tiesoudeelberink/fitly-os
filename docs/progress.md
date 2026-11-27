@@ -5,7 +5,7 @@ Bouwplan: zie het document "FITLY OS – Fase 1 bouwplan".
 
 | Onderdeel | Status |
 |---|---|
-| 1. Fundament (repo, docs, schema, rollen) | Schema, rollen (RLS) en docs geschreven; nog niet getest, Supabase-project ontbreekt |
+| 1. Fundament (repo, docs, schema, rollen) | Schema en rollen getest (`npm run test:schema`, 13 tests); Supabase-project ontbreekt nog |
 | 2. Huisstijl en app-shell | Basis staat (Poppins, #FED600, navigatie, componenten) |
 | 3. Klantprofielen | Nog niet gestart |
 | 4. Performance Archive | Nog niet gestart |

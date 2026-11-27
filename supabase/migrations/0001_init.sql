@@ -1,7 +1,6 @@
 -- FITLY OS – initial schema (phase 1).
 -- Unknown values are NULL, never 0. No personal data of leads is stored.
 
-create extension if not exists "pgcrypto";
 
 create type client_status as enum ('onboarding', 'actief', 'gepauzeerd', 'gestopt');
 create type client_type as enum ('personal_training', 'ems', 'gym', 'fysio', 'pilates', 'overig');
