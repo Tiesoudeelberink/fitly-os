@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
@@ -7,6 +7,11 @@ import { AccountBadge } from "@/components/account-badge";
 export const metadata: Metadata = {
   title: "FITLY OS",
   description: "Agency Operating System van Fitly Marketing",
+  appleWebApp: { capable: true, title: "FITLY OS", statusBarStyle: "black" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0a0a0a",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
