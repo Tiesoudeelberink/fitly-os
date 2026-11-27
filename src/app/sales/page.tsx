@@ -54,7 +54,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
         description="Wat er met de leads gebeurt na de advertentie: van aanmelding tot intake, show en klant. Per klant met GHL, op leaddatum."
       />
       <div className="mb-5"><PeriodFilter period={period} base="/sales" /></div>
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <KpiTile label="Leads" value={formatCount(total.leads)} caption={`${formatCount(total.open)} nog open`} />
         <KpiTile label="Lead → intake" value={formatPct(rate(total.intakes, total.leads))} caption={`${total.intakes} intakes`} />
         <KpiTile label="Show-rate" value={formatPct(rate(total.shows, total.shows + total.noShows))} caption={`${total.shows} shows · ${total.noShows} no-shows`} />

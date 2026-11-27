@@ -121,7 +121,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         {hasGhl ? " en GoHighLevel, gekoppeld via Meta-ad-ID." : ". Geen GHL gekoppeld: klanten en kosten per klant zijn onbekend."} Periode: {period.label}.
       </p>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <KpiTile label="Ad spend" value={formatEuro(s.client.meta_ad_account_id ? k.spend ?? 0 : null)} caption={`CPM ${formatEuro(k.cpm)} · CTR ${formatPct(k.ctr)} · freq. ${k.frequency?.toFixed(2) ?? "N/B"}`} />
         <KpiTile label="Meta-leads" value={formatCount(s.client.meta_ad_account_id ? s.meta?.metaLeads ?? 0 : null)} caption={`CPL ${formatEuro(k.cpl)}`} />
         <KpiTile label="Nieuwe klanten" value={hasGhl ? formatCount(s.ghl!.clients) : "N/B"} caption={hasGhl ? `${s.ghl!.leads} leads · ${s.ghl!.intakes} intakes · ${s.ghl!.shows} shows` : "geen GHL-data"} />

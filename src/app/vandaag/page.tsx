@@ -42,7 +42,7 @@ export default async function TodayPage() {
         title={`${greeting}, ${firstName}`}
         description={new Date(`${today}T12:00:00Z`).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }) + " · wat er vandaag aandacht vraagt."}
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiTile label="Signalen met prioriteit" value={String(high)} caption={`${alerts.length - high} overige signalen`} />
         <KpiTile label="Mijn taken" value={String(tasks.length)} caption={late ? `${late} te laat` : "niets te laat"} />
         <KpiTile label="Weekupdates te versturen" value={String(missingUpdates.length)} caption={`week ${formatDate(weekStart)} – ${formatDate(weekEnd)}`} />

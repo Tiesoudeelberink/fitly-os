@@ -63,7 +63,7 @@ export default async function CommandCenterPage({ searchParams }: PageProps<"/co
         {" "}Data vanaf 1-8-2026. Periode: {period.label}.
       </p>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <KpiTile label="Ad spend" value={formatEuro(total.spend)} caption={`CPM ${formatEuro(total.cpm)} · CTR ${pct(total.ctr)}`} />
         <KpiTile label="Meta-leads" value={formatCount(meta.metaLeads)} caption={`CPL ${formatEuro(total.cpl)}`} />
         <KpiTile label="Nieuwe klanten" value={formatCount(ghl.clients)} caption={`uit ${formatCount(ghl.leads)} GHL-leads · ${pct(total.leadToClient)} lead → klant`} />
