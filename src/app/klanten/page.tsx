@@ -16,6 +16,7 @@ import {
   type ClientStatus,
 } from "@/lib/clients";
 import { cn } from "@/lib/utils";
+import { todayAmsterdam } from "@/lib/period";
 
 export default async function ClientsPage({ searchParams }: PageProps<"/klanten">) {
   const viewer = await requireViewer();
@@ -24,17 +25,13 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klanten"
   const q = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
 
   const supabase = await createClient();
-  const [{ data, error }, { data: leadRows }] = await Promise.all([
+  const [{ data, error }, { data: summary }] = await Promise.all([
     supabase.from("clients").select(CLIENT_SELECT).order("name"),
-    supabase.from("leads").select("client_id, stage"),
+    supabase.rpc("client_lead_summary", { p_since: null, p_until: todayAmsterdam() }),
   ]);
-  const leadStats = new Map<string, { leads: number; clients: number }>();
-  for (const l of leadRows ?? []) {
-    const s = leadStats.get(l.client_id) ?? { leads: 0, clients: 0 };
-    s.leads++;
-    if (l.stage === "klant") s.clients++;
-    leadStats.set(l.client_id, s);
-  }
+  const leadStats = new Map(
+    ((summary ?? []) as { client_id: string; leads: number; clients: number }[]).map((r) => [r.client_id, { leads: Number(r.leads), clients: Number(r.clients) }]),
+  );
   const all = (data ?? []) as unknown as ClientRow[];
   const counts = Object.fromEntries(
     STATUSES.map((s) => [s, all.filter((c) => c.status === s && !c.is_demo).length]),

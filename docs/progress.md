@@ -60,3 +60,9 @@ Tests: `npm test` (33 schema/RLS-tests incl. fase 2/3, archief-parsers, advies- 
 - Media buyers uitnodigen via Team en toewijzen op het klantprofiel.
 - Bold Performance: welk Meta-account hoort bij Fysio en welk bij PT.
 - Git-tags kunnen vanuit deze omgeving niet gepusht worden; herstelpunten: fase 1 = 5d34a13, fase 2 = ea4332f, fase 3 = zie laatste commit.
+
+## Dubbele controle (27-11-2026, na akkoord fase 4)
+1. Onafhankelijke code-review: 14 bevindingen, alle relevante opgelost (totalen in SQL zonder 1000-rijenlimiet, onbekend = N/B, dealwaarde zonder waarde apart, fase-vlaggen, logboek alleen toevoegen, cron per klant, Amsterdamse datums).
+2. Meta-data: De Keizer, More Gym en PTF misten data (Meta gaf stil nullen bij veel advertenties). Opnieuw geladen en per maand gecontroleerd; 2e controle per account: leads exact, spend op de cent. Sync controleert nu zelf tegen accounttotalen.
+3. GHL-data: fase "Show (nog geen klant)" werd als klant geteld. Gecorrigeerd: Samson 17→8, Next Level Gym 18→8, Momentum 5→2, PGA 9→7 klanten. 5 oude ruwe GHL-bestanden met persoonsgegevens uit de eerste import verwijderd.
+Tests: 41 schema/RLS-checks, advies, periodes, sync-controle en alle 21 fasenamen.

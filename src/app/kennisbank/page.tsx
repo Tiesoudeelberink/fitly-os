@@ -3,6 +3,9 @@ import { ExternalLink } from "lucide-react";
 import { Card, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
+import { getFunnelRows } from "@/lib/performance";
+import { todayAmsterdam } from "@/lib/period";
 import { EVIDENCE_LABEL, KINDS, KIND_LABEL, opening, type Evidence, type Kind } from "@/lib/knowledge";
 import { formatDate } from "@/lib/clients";
 import { cn, formatEuro } from "@/lib/utils";
@@ -119,29 +122,27 @@ async function Creatives({
   clientId: string | null; q: string; sort: Sort; nameOf: Map<string, string>; showAll: boolean; allHref: string;
 }) {
   const supabase = await createClient();
-  let adsQuery = supabase
-    .from("ads")
-    .select("id, name, campaign_name, status, started_on, format, headline, body, post_url, client_id")
-    .order("started_on", { ascending: false });
-  let leadsQuery = supabase.from("leads").select("ad_id, stage, deal_value").not("ad_id", "is", null);
-  if (clientId) {
-    adsQuery = adsQuery.eq("client_id", clientId);
-    leadsQuery = leadsQuery.eq("client_id", clientId);
-  }
-  const [{ data: adData }, { data: leadData }] = await Promise.all([adsQuery, leadsQuery]);
+  // Ads in pages of 1000 and GHL results per ad summed in the database: nothing gets cut off.
+  const [adData, funnel] = await Promise.all([
+    fetchAll<Ad & { meta_ad_id: string }>((from, to) => {
+      let query = supabase
+        .from("ads")
+        .select("id, meta_ad_id, name, campaign_name, status, started_on, format, headline, body, post_url, client_id")
+        .order("started_on", { ascending: false })
+        .order("id");
+      if (clientId) query = query.eq("client_id", clientId);
+      return query.range(from, to);
+    }),
+    getFunnelRows({ since: null, until: todayAmsterdam() }, clientId ?? undefined),
+  ]);
+  const byAdId = new Map(funnel.filter((r) => r.meta_ad_id).map((r) => [r.meta_ad_id as string, r]));
   const stats = new Map<string, Stats>();
-  for (const l of leadData ?? []) {
-    const s = stats.get(l.ad_id) ?? { leads: 0, intakes: 0, clients: 0, value: 0 };
-    s.leads++;
-    if (["intake_gepland", "show", "klant", "no_show"].includes(l.stage)) s.intakes++;
-    if (l.stage === "klant") {
-      s.clients++;
-      s.value += Number(l.deal_value ?? 0);
-    }
-    stats.set(l.ad_id, s);
+  for (const a of adData) {
+    const r = byAdId.get(a.meta_ad_id);
+    if (r) stats.set(a.id, { leads: Number(r.leads), intakes: Number(r.intakes), clients: Number(r.clients), value: Number(r.deal_value ?? 0) });
   }
   const needle = q.toLowerCase();
-  const ads = ((adData ?? []) as Ad[]).filter(
+  const ads = (adData as Ad[]).filter(
     (a) => !needle || [a.name, a.headline, a.body, a.campaign_name].some((t) => (t ?? "").toLowerCase().includes(needle)),
   );
   const st = (a: Ad) => stats.get(a.id) ?? { leads: 0, intakes: 0, clients: 0, value: 0 };

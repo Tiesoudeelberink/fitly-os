@@ -36,7 +36,7 @@ Schema: `supabase/migrations/0001_init.sql`.
 |---|---|
 | Lead (Meta) | Formulierlead volgens Meta (`leads` in ad_stats_daily) |
 | Lead (GHL) | Opportunity in GHL, één per opportunity-ID |
-| Klant | Stage `klant` of deal gewonnen. Klantdatum = datum van die wijziging |
+| Klant | Fitly-stage `klant`. Een GHL-opportunity met status *won* is altijd klant. Klantdatum = eerste bekende datum van de wijziging naar klant (Amsterdamse tijd), daarna niet meer verschoven |
 | CPL | spend / Meta-leads |
 | Kosten per klant | spend / klanten, alleen voor klanten met GHL-data |
 | Omzet (garantie) | som dealwaarde van klanten binnen de contractperiode, tot er een bron voor ontvangen omzet is |
@@ -86,3 +86,14 @@ Geen spend > 2 dagen bij een actieve klant; contract afgelopen of < 21 dagen; on
 | Show-rate | shows ÷ (shows + no-shows): alleen afspraken die al geweest zijn |
 | Creative-moeheid | actieve advertentie, laatste 7 dagen: frequentie > 2,5 per dag of link-CTR ≥ ⅓ lager dan de 14 dagen ervoor (≥ 500 vertoningen) |
 | Klantupdate | concept uit data, logboek en open taken; ontbrekende delen staan tussen [haken]. Versturen doet een mens |
+
+## Fase-vertaling en deals (gecontroleerd 27-11-2026)
+- GHL-fase → Fitly-stage via vaste regels (`src/lib/stages.ts`), getest op alle fasenamen die bij de klanten in gebruik zijn. "Show (nog geen klant)" = show; "Potentiële klanten" = follow-up; "Afgemeld (opnieuw plannen)" = no-show.
+- Een manager kan per klant een vertaling bevestigen; bevestigde vertalingen worden door de sync nooit overschreven.
+- Deal: GHL-status als het team die zette (won = gewonnen, lost/abandoned = verloren), anders afgeleid van de stage (klant = gewonnen, overig = open). Klant mét status lost/abandoned blijft klant en verschijnt als conflict in Datakwaliteit.
+- Intake en show tellen als een lead die fase ooit bereikte (`reached_intake`, `reached_show`), ook als hij daarna afhaakte.
+- Lead- en klantdatum zijn Amsterdamse kalenderdagen.
+
+## Controles op de data (27-11-2026)
+- Meta: alle 11 accounts × aug–nov per maand vergeleken met Meta-accounttotalen (spend, leads, vertoningen): gelijk, op centen na van de lopende dag. De sync controleert dit voortaan per dag zelf en slaat bij verschil niets op.
+- GHL: 541 leads in 6 subaccounts vergeleken met GHL: allemaal aanwezig, geen dubbelen; fasen, status, dealwaarde, ad-ID en datums opnieuw afgeleid uit een verse, anonieme ophaalronde.
