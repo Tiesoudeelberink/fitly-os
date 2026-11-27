@@ -66,3 +66,9 @@ Tests: `npm test` (33 schema/RLS-tests incl. fase 2/3, archief-parsers, advies- 
 2. Meta-data: De Keizer, More Gym en PTF misten data (Meta gaf stil nullen bij veel advertenties). Opnieuw geladen en per maand gecontroleerd; 2e controle per account: leads exact, spend op de cent. Sync controleert nu zelf tegen accounttotalen.
 3. GHL-data: fase "Show (nog geen klant)" werd als klant geteld. Gecorrigeerd: Samson 17→8, Next Level Gym 18→8, Momentum 5→2, PGA 9→7 klanten. 5 oude ruwe GHL-bestanden met persoonsgegevens uit de eerste import verwijderd.
 Tests: 41 schema/RLS-checks, advies, periodes, sync-controle en alle 21 fasenamen.
+
+## Fase 4 – Creative & Agency Intelligence (27-11-2026)
+- Data: creative (tekst, headline, vorm, CTA, bestemming) van 254 advertenties; beelden privé opgeslagen (Supabase Storage, alleen via de app); doelgroep (leeftijd/geslacht) en plaatsing per advertentie 1-8 t/m 27-11, leads exact gelijk aan Meta-accounttotalen (1.118).
+- Pagina's: Creatives (bibliotheek, Hall of Fame, ranking), creative-detail (advies, per dag, doelgroep, plaatsing, tags, Drive-link), Analyse (boodschap, hook, vorm, CTA, bestemming, tags, doelgroep, plaatsing), Creative Battles (toets op lead → klant en CTR), Script Testing Matrix, Benchmarks (per klanttype; eerste 3 maanden alleen voor klanten met start binnen de data), Knowledge Hub (zoeken over learnings, creatives, scripts, logboek).
+- Sync: dagelijks ook creatives, nieuwe beelden en doelgroep/plaatsing (alleen opgeslagen als ze optellen tot het accounttotaal).
+- Niet gebouwd (geen databron): formulierantwoorden (pas bij ≥ 10 leads per antwoord) en AI-setterflows.

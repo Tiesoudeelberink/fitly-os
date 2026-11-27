@@ -1,8 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
-import { AD_STATUS_LABEL, fetchAccountDaily, fetchAds, fetchDailyAdInsights } from "@/lib/integrations/meta";
+import { AD_STATUS_LABEL, fetchAccountDaily, fetchAds, fetchBreakdowns, fetchDailyAdInsights } from "@/lib/integrations/meta";
 import { reconcile } from "@/lib/reconcile";
+import { storeThumbnail } from "@/lib/thumbnails";
 import { fetchLeads } from "@/lib/integrations/ghl";
 import { mapStage } from "@/lib/stages";
 import { addDays, todayAmsterdam } from "@/lib/period";
@@ -13,7 +14,7 @@ import { addDays, todayAmsterdam } from "@/lib/period";
  */
 
 type Client = { id: string; name: string; meta_ad_account_id: string | null; ghl_location_id: string | null };
-export type SyncResult = { client: string; source: "meta" | "ghl"; status: "ok" | "error"; rows: number; error?: string };
+export type SyncResult = { client: string; source: "meta" | "ghl" | "meta_doelgroep"; status: "ok" | "error"; rows: number; error?: string };
 
 /**
  * How many days back each run re-reads: Meta still corrects recent days; GHL leads keep changing
@@ -22,7 +23,7 @@ export type SyncResult = { client: string; source: "meta" | "ghl"; status: "ok" 
 export const META_DAYS_BACK = 7;
 export const GHL_DAYS_BACK = 365;
 
-async function logRun<T>(clientId: string, source: "meta" | "ghl", range: [string, string], work: () => Promise<number>): Promise<SyncResult & { _?: T }> {
+async function logRun<T>(clientId: string, source: "meta" | "ghl" | "meta_doelgroep", range: [string, string], work: () => Promise<number>): Promise<SyncResult & { _?: T }> {
   const admin = createAdminClient();
   const { data: run } = await admin
     .from("sync_runs")
@@ -65,7 +66,11 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
     const { data: campRows } = await admin.from("campaigns").select("id, meta_campaign_id").eq("client_id", client.id);
     const campId = new Map((campRows ?? []).map((c) => [c.meta_campaign_id, c.id]));
 
-    // Existing ads keep their creative fields; only status, name and campaign are refreshed.
+    // Creative text is refreshed from Meta; when Meta returns none, the stored text stays.
+    const before = await fetchAll<{ meta_ad_id: string; headline: string | null; body: string | null }>((from, to) =>
+      admin.from("ads").select("meta_ad_id, headline, body").eq("client_id", client.id).order("id").range(from, to));
+    const prev = new Map(before.map((b) => [b.meta_ad_id, b]));
+    const now0 = new Date().toISOString();
     if (ads.length) {
       const { error } = await admin.from("ads").upsert(
         ads.map((a) => ({
@@ -76,7 +81,20 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
           campaign_id: a.campaignId ? campId.get(a.campaignId) ?? null : null,
           campaign_name: a.campaignName,
           started_on: a.createdTime?.slice(0, 10) ?? null,
-          updated_at: new Date().toISOString(),
+          creative_id: a.creative.id,
+          object_type: a.creative.objectType,
+          format: a.creative.format,
+          headline: a.creative.title || prev.get(a.id)?.headline || null,
+          body: a.creative.body || prev.get(a.id)?.body || null,
+          cta_type: a.creative.cta,
+          link_url: a.creative.linkUrl,
+          meta_video_id: a.creative.videoId,
+          text_variants: a.creative.textVariants,
+          adset_id: a.adset.id,
+          destination_type: a.adset.destinationType,
+          optimization_goal: a.adset.optimizationGoal,
+          creative_synced_at: now0,
+          updated_at: now0,
         })),
         { onConflict: "meta_ad_id" },
       );
@@ -106,6 +124,15 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
     for (let i = 0; i < stats.length; i += 500) {
       const { error } = await admin.from("ad_stats_daily").upsert(stats.slice(i, i + 500), { onConflict: "ad_id,date,source" });
       if (error) throw new Error(`cijfers: ${error.message}`);
+    }
+
+    // Images for ads that have none yet (Meta's links expire, so a copy is stored).
+    const noThumb = await fetchAll<{ id: string; meta_ad_id: string }>((from, to) =>
+      admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id).is("thumbnail_path", null).order("id").range(from, to));
+    const imageOf = new Map(ads.map((a) => [a.id, a.creative.imageUrl]));
+    for (const a of noThumb.slice(0, 40)) {
+      const url = imageOf.get(a.meta_ad_id);
+      if (url) await storeThumbnail(a.id, url).catch(() => undefined);
     }
     return stats.length;
   });
@@ -176,6 +203,53 @@ export async function syncGhl(client: Client, since: string, until: string): Pro
   return { ...result, client: client.name };
 }
 
+/** First day of stored Meta data: breakdowns cover this day up to today. */
+export const DATA_START = "2026-08-01";
+
+/**
+ * Audience (age, gender) and placement per ad from DATA_START up to today. Stored only when the
+ * rows add up to the account's own totals (leads exactly, spend within 50 cent of rounding).
+ */
+export async function syncBreakdowns(client: Client, until: string): Promise<SyncResult> {
+  const accountId = client.meta_ad_account_id!;
+  const result = await logRun(client.id, "meta_doelgroep", [DATA_START, until], async () => {
+    const admin = createAdminClient();
+    const [age, place, account] = await Promise.all([
+      fetchBreakdowns(accountId, "leeftijd_geslacht", DATA_START, until),
+      fetchBreakdowns(accountId, "plaatsing", DATA_START, until),
+      fetchAccountDaily(accountId, DATA_START, until),
+    ]);
+    const total = { spend: account.reduce((t, d) => t + d.spend, 0), leads: account.reduce((t, d) => t + d.leads, 0) };
+    for (const [name, rows] of [["doelgroep", age], ["plaatsing", place]] as const) {
+      const spend = rows.reduce((t, r) => t + r.spend, 0), leads = rows.reduce((t, r) => t + r.leads, 0);
+      if (leads !== total.leads || Math.abs(spend - total.spend) > 0.5) {
+        throw new Error(`${name} telt niet op tot het accounttotaal (€${spend.toFixed(2)}/${leads} vs €${total.spend.toFixed(2)}/${total.leads}), niets opgeslagen`);
+      }
+    }
+    const adRows = await fetchAll<{ id: string; meta_ad_id: string }>((from, to) =>
+      admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id).order("id").range(from, to));
+    const adId = new Map(adRows.map((a) => [a.meta_ad_id, a.id]));
+    const now = new Date().toISOString();
+    const toRow = (dimension: string) => (r: { adId: string; key1: string; key2: string; spend: number; impressions: number; leads: number }) => ({
+      ad_id: adId.get(r.adId)!, dimension, key1: r.key1 ?? "onbekend", key2: r.key2 ?? "onbekend",
+      period_start: DATA_START, period_end: until, spend: r.spend, impressions: r.impressions, leads: r.leads, synced_at: now,
+    });
+    const rows = [...age.filter((r) => adId.has(r.adId)).map(toRow("leeftijd_geslacht")), ...place.filter((r) => adId.has(r.adId)).map(toRow("plaatsing"))];
+    // Replace this client's previous breakdowns (one current period per ad).
+    const ids = [...new Set(rows.map((r) => r.ad_id))];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await admin.from("ad_breakdowns").delete().in("ad_id", ids.slice(i, i + 200));
+      if (error) throw new Error(`doelgroep verwijderen: ${error.message}`);
+    }
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await admin.from("ad_breakdowns").insert(rows.slice(i, i + 500));
+      if (error) throw new Error(`doelgroep: ${error.message}`);
+    }
+    return rows.length;
+  });
+  return { ...result, client: client.name };
+}
+
 export function syncConfigured() {
   return {
     meta: Boolean(process.env.META_ACCESS_TOKEN),
@@ -201,7 +275,10 @@ export async function syncClient(client: Client, only?: "meta" | "ghl"): Promise
   const today = todayAmsterdam();
   const can = syncConfigured();
   const results: SyncResult[] = [];
-  if (can.meta && only !== "ghl" && client.meta_ad_account_id) results.push(await syncMeta(client, addDays(today, -META_DAYS_BACK), today));
+  if (can.meta && only !== "ghl" && client.meta_ad_account_id) {
+    results.push(await syncMeta(client, addDays(today, -META_DAYS_BACK), today));
+    results.push(await syncBreakdowns(client, addDays(today, -1)));
+  }
   if (can.ghl && only !== "meta" && client.ghl_location_id) results.push(await syncGhl(client, addDays(today, -GHL_DAYS_BACK), today));
   return results;
 }

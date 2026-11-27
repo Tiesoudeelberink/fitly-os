@@ -128,7 +128,9 @@ export function hookOf(body: string | null): string | null {
   if (!body) return null;
   const first = body.split(/\n+/).map((l) => l.trim()).find((l) => l.length > 0) ?? "";
   const sentence = first.split(/(?<=[.!?])\s/)[0] ?? first;
-  return sentence.length > 140 ? `${sentence.slice(0, 137)}…` : sentence || null;
+  // Count whole characters (emoji and styled letters are two UTF-16 units): never cut one in half.
+  const chars = Array.from(sentence);
+  return chars.length > 140 ? `${chars.slice(0, 137).join("")}…` : sentence || null;
 }
 
 /** Totals for a group of creatives; GHL figures only over creatives whose GHL is known. */

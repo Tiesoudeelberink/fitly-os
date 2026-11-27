@@ -97,3 +97,14 @@ Geen spend > 2 dagen bij een actieve klant; contract afgelopen of < 21 dagen; on
 ## Controles op de data (27-11-2026)
 - Meta: alle 11 accounts × aug–nov per maand vergeleken met Meta-accounttotalen (spend, leads, vertoningen): gelijk, op centen na van de lopende dag. De sync controleert dit voortaan per dag zelf en slaat bij verschil niets op.
 - GHL: 541 leads in 6 subaccounts vergeleken met GHL: allemaal aanwezig, geen dubbelen; fasen, status, dealwaarde, ad-ID en datums opnieuw afgeleid uit een verse, anonieme ophaalronde.
+
+## Fase 4
+| Begrip | Definitie |
+|---|---|
+| Hall of Fame | creatives boven de testdrempel met ≥ 2 klanten, op laagste kosten per klant |
+| Hook | eerste zin van de primaire tekst (bij dynamische creatives de eerste tekstvariant) |
+| Bestemming | Meta-advertentieset: ON_AD = Meta-formulier, WEBSITE = landingspagina, MESSENGER/WHATSAPP = gesprek |
+| Groep "te weinig data" | samen < 2× testdrempel (€200 of 16 leads) |
+| Battle-toets | tweezijdige toets op twee proporties (lead → klant, link-CTR); significant bij p < 0,05 |
+| Benchmark | per klanttype gepoold (totaal/totaal) én mediaan per klant; < 3 klanten = indicatief |
+| Eerste 3 maanden | maanden sinds eerste spend; alleen klanten van wie de start (eerste spend én contract) na het begin van de data ligt |

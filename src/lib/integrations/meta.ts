@@ -100,12 +100,46 @@ export type MetaAd = {
   campaignId: string | null;
   campaignName: string | null;
   createdTime: string | null;
+  creative: {
+    id: string | null; objectType: string | null; format: "video" | "afbeelding" | "carrousel" | "onbekend";
+    title: string | null; body: string | null; cta: string | null; linkUrl: string | null; videoId: string | null;
+    imageUrl: string | null; textVariants: number | null;
+  };
+  adset: { id: string | null; destinationType: string | null; optimizationGoal: string | null };
 };
+
+type RawCreative = {
+  id?: string; object_type?: string; title?: string; body?: string; call_to_action_type?: string; link_url?: string;
+  video_id?: string; image_url?: string; thumbnail_url?: string;
+  asset_feed_spec?: { bodies?: { text: string }[]; titles?: { text: string }[]; videos?: unknown[]; images?: unknown[] };
+  object_story_spec?: { link_data?: { child_attachments?: unknown[] } };
+};
+
+/** Creative fields as FITLY OS stores them; dynamic creatives keep their first text variant. */
+export function toCreative(c: RawCreative | undefined): MetaAd["creative"] {
+  const bodies = c?.asset_feed_spec?.bodies ?? [];
+  const titles = c?.asset_feed_spec?.titles ?? [];
+  const carousel = (c?.object_story_spec?.link_data?.child_attachments?.length ?? 0) > 1;
+  const video = Boolean(c?.video_id) || c?.object_type === "VIDEO" || (c?.asset_feed_spec?.videos?.length ?? 0) > 0;
+  const link = c?.link_url && !c.link_url.includes("fb.me") ? c.link_url : null;
+  return {
+    id: c?.id ?? null,
+    objectType: c?.object_type ?? null,
+    format: carousel ? "carrousel" : video ? "video" : c ? "afbeelding" : "onbekend",
+    title: titles[0]?.text ?? c?.title ?? null,
+    body: bodies[0]?.text ?? c?.body ?? null,
+    cta: c?.call_to_action_type ?? null,
+    linkUrl: link,
+    videoId: c?.video_id ?? null,
+    imageUrl: c?.image_url ?? c?.thumbnail_url ?? null,
+    textVariants: bodies.length || null,
+  };
+}
 
 /** All ads of an account with their delivery status and campaign (no metrics). */
 export async function fetchAds(accountId: string): Promise<MetaAd[]> {
   const params = new URLSearchParams({
-    fields: "id,name,effective_status,created_time,campaign{id,name}",
+    fields: "id,name,effective_status,created_time,campaign{id,name},adset{id,destination_type,optimization_goal},creative.thumbnail_width(480).thumbnail_height(480){id,object_type,title,body,call_to_action_type,link_url,video_id,image_url,thumbnail_url,asset_feed_spec,object_story_spec}",
     // Include archived and deleted ads: they can still have spend in the synced days.
     effective_status: JSON.stringify(["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "ARCHIVED", "DELETED", "WITH_ISSUES", "DISAPPROVED", "PENDING_REVIEW", "PREAPPROVED", "IN_PROCESS", "PENDING_BILLING_INFO"]),
     limit: "500",
@@ -116,7 +150,10 @@ export async function fetchAds(accountId: string): Promise<MetaAd[]> {
   for (let page = 0; url; page++) {
     if (page >= 100) throw new Error("Meta: meer dan 100 pagina's advertenties; sync afgebroken om onvolledige data te voorkomen");
     const r: {
-      data: { id: string; name: string; effective_status: string; created_time?: string; campaign?: { id: string; name: string } }[];
+      data: {
+        id: string; name: string; effective_status: string; created_time?: string; campaign?: { id: string; name: string };
+        adset?: { id: string; destination_type?: string; optimization_goal?: string }; creative?: RawCreative;
+      }[];
       paging?: { next?: string };
     } = await get(url);
     ads.push(
@@ -127,6 +164,8 @@ export async function fetchAds(accountId: string): Promise<MetaAd[]> {
         campaignId: a.campaign?.id ?? null,
         campaignName: a.campaign?.name ?? null,
         createdTime: a.created_time ?? null,
+        creative: toCreative(a.creative),
+        adset: { id: a.adset?.id ?? null, destinationType: a.adset?.destination_type ?? null, optimizationGoal: a.adset?.optimization_goal ?? null },
       })),
     );
     url = r.paging?.next;
@@ -176,3 +215,36 @@ export async function fetchAccountDaily(accountId: string, since: string, until:
   return days;
 }
 
+
+export type BreakdownRow = { adId: string; key1: string; key2: string; spend: number; impressions: number; leads: number };
+
+/** Spend, impressions and leads per ad over a period, split by age+gender or by platform+position. */
+export async function fetchBreakdowns(accountId: string, kind: "leeftijd_geslacht" | "plaatsing", since: string, until: string): Promise<BreakdownRow[]> {
+  const breakdowns = kind === "leeftijd_geslacht" ? "age,gender" : "publisher_platform,platform_position";
+  const params = new URLSearchParams({
+    level: "ad",
+    breakdowns,
+    time_range: JSON.stringify({ since, until }),
+    fields: "ad_id,spend,impressions,actions",
+    limit: "500",
+    access_token: token(),
+  });
+  let url: string | undefined = `${GRAPH}/act_${accountId}/insights?${params}`;
+  const rows: BreakdownRow[] = [];
+  for (let page = 0; url; page++) {
+    if (page >= 200) throw new Error("Meta: te veel pagina's doelgroep/plaatsing");
+    const r: { data: (RawInsight & Record<string, string>)[]; paging?: { next?: string } } = await get(url);
+    for (const d of r.data) {
+      rows.push({
+        adId: d.ad_id,
+        key1: kind === "leeftijd_geslacht" ? d.age : d.publisher_platform,
+        key2: kind === "leeftijd_geslacht" ? d.gender : d.platform_position,
+        spend: Number(d.spend ?? 0),
+        impressions: Number(d.impressions ?? 0),
+        leads: leadsFromActions(d.actions) ?? 0,
+      });
+    }
+    url = r.paging?.next;
+  }
+  return rows;
+}

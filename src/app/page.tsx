@@ -45,6 +45,20 @@ const PHASES: { title: string; items: { name: string; done: boolean }[] }[] = [
       { name: "Team: uitnodigen, activiteit en evaluaties", done: true },
     ],
   },
+  {
+    title: "Fase 4 – Creative & Agency Intelligence",
+    items: [
+      { name: "Creative Library met beeld, tekst, Drive-link en resultaat tot klant", done: true },
+      { name: "Hall of Fame en ranking op klanten, kosten per klant en dealwaarde", done: true },
+      { name: "Analyse van boodschap, hook, vorm, CTA, bestemming en tags", done: true },
+      { name: "Doelgroep- en plaatsinganalyse", done: true },
+      { name: "Creative Battles met significantietoets", done: true },
+      { name: "Script Testing Matrix (geschreven t/m getest)", done: true },
+      { name: "Benchmarks per klanttype en eerste 3 maanden vs. daarna", done: true },
+      { name: "Doorzoekbare Knowledge Hub", done: true },
+      { name: "Formulieranalyse en AI-setterflows (nog geen databron)", done: false },
+    ],
+  },
 ];
 
 export default async function StatusPage() {
@@ -91,7 +105,7 @@ export default async function StatusPage() {
         </Panel>
         <Panel
           title="Synchronisatie"
-          description="Elke ochtend om 6:00 haalt FITLY OS de cijfers van de afgelopen 7 dagen (Meta) en 120 dagen (GHL-leads) op. Alleen lezen: er wordt niets gewijzigd in Meta of GHL."
+          description="Elke ochtend om 6:00 haalt FITLY OS de cijfers van de afgelopen 7 dagen (Meta, plus creatives, beelden, doelgroep en plaatsing) en een jaar aan GHL-leads op. Alleen lezen: er wordt niets gewijzigd in Meta of GHL."
         >
           {viewer?.role === "manager" && (can.meta || can.ghl) ? (
             <SyncControls />
@@ -126,7 +140,7 @@ export default async function StatusPage() {
             {(runs ?? []).map((r) => (
               <tr key={r.id} className="border-b border-border last:border-0">
                 <td className="px-5 py-2">{(r.clients as unknown as { name: string } | null)?.name ?? "—"}</td>
-                <td className="px-3 py-2">{r.source === "meta" ? "Meta" : "GHL"}</td>
+                <td className="px-3 py-2">{r.source === "meta" ? "Meta" : r.source === "meta_doelgroep" ? "Meta (doelgroep, plaatsing)" : "GHL"}</td>
                 <td className="px-3 py-2 text-muted-foreground">{r.kind === "api" ? "Automatisch" : "Eenmalige import"}</td>
                 <td className="px-3 py-2 text-muted-foreground">{r.range_start ? `${formatDate(r.range_start)} – ${formatDate(r.range_end)}` : "—"}</td>
                 <td className="px-3 py-2 text-muted-foreground">{new Date(r.finished_at ?? r.started_at).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "short", timeStyle: "short" })}</td>
@@ -143,7 +157,7 @@ export default async function StatusPage() {
         </table>
       </Card>
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
         {PHASES.map((phase) => (
           <Panel key={phase.title} title={phase.title}>
             <ul className="space-y-2.5">
