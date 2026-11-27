@@ -4,10 +4,10 @@ import { connection } from "next/server";
 import { getConnections } from "@/lib/connections";
 
 const PHASE_ONE = [
-  { name: "Fundament: datamodel en rollen klaar, database nog koppelen", done: false },
+  { name: "Fundament: datamodel, rollen en inloggen", done: true },
   { name: "Huisstijl en app-shell", done: true },
-  { name: "Klantprofielen (actief, gepauzeerd, gestopt)", done: false },
-  { name: "Performance Archive: import CSV, Sheets en PDF-snapshots", done: false },
+  { name: "Klantprofielen (actief, gepauzeerd, gestopt)", done: true },
+  { name: "Performance Archive: import CSV, Sheets en PDF-snapshots", done: true },
   { name: "Kennisbank: scripts, creatives, campagnes, funnels, learnings", done: false },
   { name: "Integraties voorbereid en getest (Balans, Momentum)", done: false },
 ];

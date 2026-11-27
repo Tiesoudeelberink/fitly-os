@@ -3,21 +3,32 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity } from "lucide-react";
+import { Activity, Archive, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
 /** Only pages that exist and work are listed; later phases add their own items. */
-const NAV: NavItem[] = [{ href: "/", label: "Systeemstatus", icon: Activity }];
+const NAV: NavItem[] = [
+  { href: "/klanten", label: "Klanten", icon: Users },
+  { href: "/archief", label: "Performance Archive", icon: Archive },
+  { href: "/", label: "Systeemstatus", icon: Activity },
+];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  account,
+}: {
+  children: React.ReactNode;
+  account?: React.ReactNode;
+}) {
   const pathname = usePathname();
+  if (pathname === "/login") return <main className="px-5">{children}</main>;
   return (
     <div className="flex min-h-screen">
       <aside className="hidden w-60 shrink-0 flex-col bg-sidebar px-3 py-5 text-sidebar-foreground md:flex">
-        <Link href="/" className="mb-8 flex items-center gap-2 px-2">
+        <Link href="/klanten" className="mb-8 flex items-center gap-2 px-2">
           <Image
             src="/brand/fitly-wordmark-white-text.png"
             alt="Fitly"
@@ -53,15 +64,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
+        <div className="mt-auto">{account}</div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-2 border-b border-border px-4 md:hidden">
+        <header className="flex h-14 items-center gap-4 overflow-x-auto border-b border-border px-4 md:hidden">
           <Image
             src="/brand/fitly-wordmark-dark-text.png"
             alt="Fitly"
-            width={115}
-            height={20}
+            width={92}
+            height={16}
           />
+          {NAV.map((item) => (
+            <Link key={item.href} href={item.href} className="whitespace-nowrap text-sm text-muted-foreground">
+              {item.label}
+            </Link>
+          ))}
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-5 md:p-8">
           {children}

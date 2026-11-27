@@ -17,6 +17,7 @@ Schema: `supabase/migrations/0001_init.sql`.
 | report_snapshots | Historisch rapport (PDF/CSV) per periode | (client_id, period_start, period_end, source) |
 | knowledge_items | Scripts, creatives, campagnes, funnels, learnings | — |
 | imports | Logboek van imports | — |
+| invites | Uitnodigingen: alleen uitgenodigde e-mails kunnen een account maken; rol komt uit de uitnodiging | email |
 | sync_runs | Logboek van syncs | — |
 
 ## Fitly-stages
@@ -40,3 +41,6 @@ Schema: `supabase/migrations/0001_init.sql`.
 - ad_stats_daily.source is `live` of `import`. Per ad + datum telt live boven import.
 - report_snapshots staan los van live data; overzichten tonen bij elke periode de bron.
 - Geen naam, e-mail of telefoon van leads.
+
+## Archief-metrics (report_snapshots.metrics)
+spend, impressions, clicks, meta_leads, leads, intakes, shows, clients, revenue. Ontbrekende sleutel = onbekend. Bronnen: `performance_report_pdf`, `csv`, `softr_prototype_meta` (Meta API-cijfers uit de eerste prototype-app, opgehaald 27-11-2026; augustus vanaf 29-8, november t/m 26-11).

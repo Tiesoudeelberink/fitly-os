@@ -6,10 +6,12 @@ import { readFileSync, readdirSync } from "node:fs";
 const db = new PGlite();
 await db.exec(`
   create schema auth;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('test.uid', true), '')::uuid $$;
   create role authenticated;
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 `);
 for (const f of readdirSync("supabase/migrations").sort())
   await db.exec(readFileSync(`supabase/migrations/${f}`, "utf8"));
@@ -61,6 +63,19 @@ try { await asUser(B, `insert into knowledge_items (kind, client_id, title) valu
 check("media buyer kan geen kennis toevoegen bij andermans klant", !buyerWrite);
 const ownWrite = await asUser(B, `insert into knowledge_items (kind, client_id, title) values ('learning','10000000-0000-0000-0000-000000000001','Hook werkt') returning id`);
 check("media buyer kan kennis toevoegen bij eigen klant", ownWrite.length === 1);
+
+// Invites: a new auth user gets the invited role; an uninvited one gets no profile (and so sees nothing).
+await db.exec(`insert into invites (email, role, full_name) values ('nieuw@x.nl','media_buyer','Nieuw')`);
+await db.exec(`insert into auth.users (id) values ('00000000-0000-0000-0000-000000000009')`).catch(() => {});
+const inviteUser = "00000000-0000-0000-0000-000000000010";
+await db.exec(`alter table auth.users add column if not exists email text`);
+await db.exec(`insert into auth.users (id, email) values ('${inviteUser}', 'Nieuw@x.nl')`);
+const prof = (await db.query(`select role from profiles where user_id = '${inviteUser}'`)).rows[0];
+check("uitgenodigde gebruiker krijgt de rol uit de uitnodiging", prof?.role === "media_buyer");
+await db.exec(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000011', 'vreemd@x.nl')`);
+check("niet-uitgenodigde gebruiker krijgt geen profiel", (await db.query(`select 1 from profiles where user_id = '00000000-0000-0000-0000-000000000011'`)).rows.length === 0);
+check("zonder profiel ziet een gebruiker geen klanten", (await asUser("00000000-0000-0000-0000-000000000011", `select id from clients`)).length === 0);
+check("opslagmap voor rapporten bestaat en is privé", (await db.query(`select public from storage.buckets where id = 'reports'`)).rows[0]?.public === false);
 
 console.log(failed === 0 ? "\nAlle schema-tests geslaagd." : `\n${failed} test(s) mislukt.`);
 process.exit(failed === 0 ? 0 : 1);
