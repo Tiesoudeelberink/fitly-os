@@ -17,6 +17,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   performance_report_pdf: "Performance Report (PDF)",
   csv: "CSV / Google Sheet",
   softr_prototype_meta: "Meta API via prototype-app",
+  meta_api: "Meta API (eenmalig opgehaald)",
 };
 
 /**

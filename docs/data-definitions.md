@@ -43,4 +43,4 @@ Schema: `supabase/migrations/0001_init.sql`.
 - Geen naam, e-mail of telefoon van leads.
 
 ## Archief-metrics (report_snapshots.metrics)
-spend, impressions, clicks, meta_leads, leads, intakes, shows, clients, revenue. Ontbrekende sleutel = onbekend. Bronnen: `performance_report_pdf`, `csv`, `softr_prototype_meta` (Meta API-cijfers uit de eerste prototype-app, opgehaald 27-11-2026; augustus vanaf 29-8, november t/m 26-11).
+spend, impressions, clicks, meta_leads, leads, intakes, shows, clients, revenue. Ontbrekende sleutel = onbekend. Bronnen: `performance_report_pdf`, `csv`, `meta_api` (Meta API, eenmalig opgehaald 27-11-2026), `softr_prototype_meta` (Meta API-cijfers uit de eerste prototype-app, opgehaald 27-11-2026; augustus vanaf 29-8, november t/m 26-11).
