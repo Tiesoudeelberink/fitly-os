@@ -22,3 +22,10 @@ export function formatCount(value: number | null | undefined): string {
     ? "N/B"
     : value.toLocaleString("nl-NL");
 }
+
+/** Formats a ratio (0.123) as a percentage; unknown shows as N/B. */
+export function formatPct(value: number | null | undefined): string {
+  return value === null || value === undefined
+    ? "N/B"
+    : `${(value * 100).toLocaleString("nl-NL", { maximumFractionDigits: 1 })}%`;
+}

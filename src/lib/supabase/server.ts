@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 
@@ -11,6 +12,9 @@ function env(name: string): string {
 
 /** Supabase client acting as the signed-in user: row-level security applies. */
 export async function createClient() {
+  // Data is per user and per request; the auth client also reads the clock, which may not run
+  // while a page shell is prerendered.
+  await connection();
   const cookieStore = await cookies();
   return createServerClient(
     env("NEXT_PUBLIC_SUPABASE_URL"),

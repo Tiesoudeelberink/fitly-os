@@ -1,0 +1,59 @@
+// Checks the decision rules and the period parser. Run: npm run test:advice
+import { adviseAd } from "../src/lib/advice.ts";
+import { parsePeriod, addDays, daysBetween } from "../src/lib/period.ts";
+
+let failed = 0;
+function check(name: string, ok: boolean, detail?: unknown) {
+  console.log(`${ok ? "OK  " : "FOUT"} ${name}${ok ? "" : ` → ${JSON.stringify(detail)}`}`);
+  if (!ok) failed++;
+}
+
+const account = { costPerClient: 100, cpl: 15 };
+const base = { impressions: 10000, clicks: 150, frequency: 1.5 };
+
+let a = adviseAd({ ...base, spend: 40, metaLeads: 3, ghl: { leads: 3, intakes: 0, clients: 0, openLeads: 3 } }, account);
+check("onder testdrempel → monitoren", a.decision === "monitoren", a);
+
+a = adviseAd({ ...base, spend: 300, metaLeads: 20, ghl: { leads: 20, intakes: 5, clients: 5, openLeads: 4 } }, account);
+check("goedkope klanten + lage frequentie → opschalen", a.decision === "opschalen", a);
+
+a = adviseAd({ ...base, frequency: 3.4, spend: 300, metaLeads: 20, ghl: { leads: 20, intakes: 5, clients: 5, openLeads: 4 } }, account);
+check("goedkoop maar hoge frequentie → niet opschalen", a.decision !== "opschalen", a);
+
+a = adviseAd({ ...base, spend: 200, metaLeads: 12, ghl: { leads: 12, intakes: 3, clients: 0, openLeads: 6 } }, account);
+check("geen klant, wel open trajecten → monitoren (conversievertraging)", a.decision === "monitoren", a);
+
+a = adviseAd({ ...base, spend: 200, metaLeads: 12, ghl: { leads: 12, intakes: 3, clients: 0, openLeads: 0 } }, account);
+check("geen klant, niets open, 2× kosten per klant → pauzeren", a.decision === "pauzeren", a);
+
+a = adviseAd({ ...base, spend: 200, metaLeads: 12, ghl: { leads: 12, intakes: 0, clients: 0, openLeads: 12 } }, account);
+check("veel leads, geen intake → onderzoeken", a.decision === "onderzoeken", a);
+
+a = adviseAd({ ...base, spend: 200, metaLeads: 12, ghl: { leads: 0, intakes: 0, clients: 0, openLeads: 0 } }, account);
+check("Meta-leads zonder GHL-leads → onderzoeken (tracking)", a.decision === "onderzoeken" && a.reasons[0].includes("koppeling"), a);
+
+a = adviseAd({ ...base, spend: 500, metaLeads: 10, ghl: null }, account);
+check("zonder GHL nooit pauzeren of opschalen", a.decision !== "pauzeren" && a.decision !== "opschalen", a);
+
+a = adviseAd({ ...base, spend: 50, metaLeads: 1, ghl: null }, { costPerClient: null, cpl: null });
+check("lage CPL alleen is geen reden om op te schalen", a.decision !== "opschalen", a);
+
+const today = "2026-11-27";
+let p = parsePeriod({ periode: "7d" }, today);
+check("7 dagen incl. vandaag", p.since === "2026-11-21" && p.until === today, p);
+p = parsePeriod({ periode: "lifetime" }, today);
+check("lifetime zonder begindatum", p.since === null, p);
+p = parsePeriod({ periode: "eigen", van: "2026-09-01", tot: "2026-09-30" }, today);
+check("eigen periode", p.since === "2026-09-01" && p.until === "2026-09-30", p);
+p = parsePeriod({ periode: "eigen", van: "onzin" }, today);
+check("ongeldige eigen periode → 30 dagen", p.key === "30d", p);
+p = parsePeriod({ periode: "vandaag" }, today);
+check("vandaag", p.since === today, p);
+check("addDays over maandgrens", addDays("2026-11-30", 1) === "2026-12-01");
+check("daysBetween", daysBetween("2026-11-01", "2026-11-27") === 26);
+
+if (failed) {
+  console.error(`\n${failed} test(s) mislukt.`);
+  process.exit(1);
+}
+console.log("\nAlle advies- en periode-tests geslaagd.");
