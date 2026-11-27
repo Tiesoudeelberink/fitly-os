@@ -88,7 +88,14 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/kennis
       </div>
       <div className="mb-5">{clientFilter}</div>
       {tab === "creatives" ? (
-        <Creatives clientId={chosen?.id ?? null} q={q} sort={(p.sort as Sort) in SORTS ? (p.sort as Sort) : "klanten"} nameOf={nameOf} />
+        <Creatives
+          clientId={chosen?.id ?? null}
+          q={q}
+          sort={(p.sort as Sort) in SORTS ? (p.sort as Sort) : "klanten"}
+          nameOf={nameOf}
+          showAll={p.alle === "1"}
+          allHref={`/kennisbank?${new URLSearchParams({ ...(chosen ? { klant: chosen.slug } : {}), ...(typeof p.sort === "string" ? { sort: p.sort } : {}), ...(q ? { q } : {}), alle: "1" }).toString()}`}
+        />
       ) : (
         <Knowledge
           clientId={chosen?.id ?? null}
@@ -104,7 +111,13 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/kennis
   );
 }
 
-async function Creatives({ clientId, q, sort, nameOf }: { clientId: string | null; q: string; sort: Sort; nameOf: Map<string, string> }) {
+const PAGE_SIZE = 24;
+
+async function Creatives({
+  clientId, q, sort, nameOf, showAll, allHref,
+}: {
+  clientId: string | null; q: string; sort: Sort; nameOf: Map<string, string>; showAll: boolean; allHref: string;
+}) {
   const supabase = await createClient();
   let adsQuery = supabase
     .from("ads")
@@ -190,9 +203,11 @@ async function Creatives({ clientId, q, sort, nameOf }: { clientId: string | nul
         </Panel>
       ) : null}
 
-      <p className="text-sm text-muted-foreground">{ads.length} creatives</p>
+      <p className="text-sm text-muted-foreground">
+        {showAll || ads.length <= PAGE_SIZE ? `${ads.length} creatives` : `Top ${PAGE_SIZE} van ${ads.length} creatives (${SORTS[sort].toLowerCase()})`}
+      </p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {ads.map((a) => {
+        {(showAll ? ads : ads.slice(0, PAGE_SIZE)).map((a) => {
           const s = st(a);
           return (
             <Card key={a.id} className="flex flex-col p-5">
@@ -238,6 +253,13 @@ async function Creatives({ clientId, q, sort, nameOf }: { clientId: string | nul
           );
         })}
       </div>
+      {!showAll && ads.length > PAGE_SIZE ? (
+        <div className="flex justify-center">
+          <Link href={allHref} className="rounded-md border border-border px-4 py-2 text-sm hover:bg-muted">
+            Toon alle {ads.length} creatives
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }

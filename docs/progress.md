@@ -7,16 +7,19 @@ Bouwplan: zie het document "FITLY OS – Fase 1 bouwplan".
 |---|---|
 | 1. Fundament (repo, docs, schema, rollen, inloggen) | Schema en rollen getest (`npm run test:schema`, 13 tests) en toegepast in Supabase (project vezhygmrvbvmysbqsayp, EU-west) |
 | 2. Huisstijl en app-shell | Klaar: Poppins, #FED600, navigatie, componenten, app-icoon |
-| 3. Klantprofielen | Klaar: lijst met statusfilter en zoeken, profiel met contracten, garantie, koppelingen, team en datagaten. 5 klanten geladen |
-| 4. Performance Archive | Klaar: overzicht per klant per periode met bron, CSV-import met kolomkoppeling en voorbeeld, PDF-rapport opslaan. Meta-maandcijfers (aug–nov 2026) van 5 klanten geladen. Nog te doen: Performance Reports van Balans en Momentum importeren |
-| 5. Kennisbank-structuur | Klaar: 111 creatives met tekst en GHL-resultaat (leads, intakes, klanten, dealwaarde), boodschap-analyse, learnings/scripts/funnels toevoegen met bewijsniveau en tags. Spend per ad volgt met de Meta-sync (fase 2) |
-| 6. Integraties voorbereid | Nog niet gestart |
+| 3. Klantprofielen | Klaar: lijst met statusfilter en zoeken, profiel met contracten, garantie, funnel (leads → klanten), koppelingen, team en datagaten. 15 klanten geladen |
+| 4. Performance Archive | Klaar: overzicht per klant per periode met bron, CSV-import met kolomkoppeling en voorbeeld, PDF-rapport opslaan. Meta-maandcijfers (aug–nov 2026) en 11 Performance Reports geladen (zie onder) |
+| 5. Kennisbank-structuur | Klaar: 111 creatives met tekst en GHL-resultaat (leads, intakes, klanten, dealwaarde), boodschap-analyse, learnings/scripts/funnels toevoegen met bewijsniveau en tags. Spend per ad volgt met de Meta-sync (fase 2). Toont standaard de top 24, met knop voor alle |
+| 6. Integraties voorbereid | Code klaar (`src/lib/integrations/meta.ts`, `ghl.ts`, alleen lezen, geen persoonsgegevens). Wacht op sleutels in Vercel: `META_ACCESS_TOKEN`, `GHL_AGENCY_TOKEN` of `GHL_TOKENS` |
 
 ## Open punten
 - Momentum met Mike: GHL- en Meta-toegang.
 - Logo als SVG / grote PNG; bevestiging #FED600 + Poppins.
 - Pilotlijst met contracten en garanties.
 - Bevestigen aannames in `docs/data-definitions.md`.
+
+## Database-rechten (27-11-2026)
+Migratie `0006_grants.sql`: tabellen open voor de Supabase-rollen `authenticated` en `service_role` (RLS bepaalt welke rijen). Zonder deze grants faalde de live app op `permission denied`.
 
 ## Tests
 `npm test`: schema en rollen (PGlite) en de import-parsers.
