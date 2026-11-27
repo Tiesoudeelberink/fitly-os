@@ -82,7 +82,8 @@ export function kpis(meta: MetaTotals | null, ghl: Ghl | null) {
     cpm: meta && meta.impressions > 0 ? (meta.spend / meta.impressions) * 1000 : null,
     ctr: meta && meta.impressions > 0 ? meta.clicks / meta.impressions : null,
     frequency: meta && meta.freqImpressions > 0 ? meta.freqWeighted / meta.freqImpressions : null,
-    costPerClient: meta && ghl && ghl.clients > 0 ? meta.spend / ghl.clients : null,
+    // Without spend in the period there is no cost per client to report (not €0).
+    costPerClient: meta && ghl && ghl.clients > 0 && meta.spend > 0 ? meta.spend / ghl.clients : null,
     leadToClient: ghl && ghl.leads > 0 ? ghl.clients / ghl.leads : null,
   };
 }

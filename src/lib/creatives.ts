@@ -95,7 +95,7 @@ export async function getCreatives(period: { since: string | null; until: string
       r,
       tested: spend >= TEST_SPEND || (r.metaLeads ?? 0) >= TEST_LEADS,
       cpl: r.metaLeads ? spend / r.metaLeads : null,
-      costPerClient: r.clients ? spend / r.clients : null,
+      costPerClient: r.clients && spend > 0 ? spend / r.clients : null,
       leadToClient: r.leads ? (r.clients ?? 0) / r.leads : null,
     });
   }
@@ -159,7 +159,7 @@ export function sumGroup(list: Creative[]) {
     spendKnown: t.metaAds > 0,
     cpl: t.metaLeads ? t.spend / t.metaLeads : null,
     ctr: t.impressions ? t.clicks / t.impressions : null,
-    costPerClient: t.clients ? t.ghlSpend / t.clients : null,
+    costPerClient: t.clients && t.ghlSpend > 0 ? t.ghlSpend / t.clients : null,
     leadToClient: t.leads ? t.clients / t.leads : null,
     enough: t.spend >= TEST_SPEND * 2 || t.metaLeads >= TEST_LEADS * 2,
   };
