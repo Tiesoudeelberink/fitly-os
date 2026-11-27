@@ -1,33 +1,59 @@
 import { CheckCircle2, CircleDashed } from "lucide-react";
-import { Panel, PageHeader, StatusDot } from "@/components/ui";
-import { connection } from "next/server";
+import { Card, Panel, PageHeader, StatusDot } from "@/components/ui";
+import { SyncControls } from "@/components/sync-controls";
 import { getConnections } from "@/lib/connections";
+import { getViewer } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { syncConfigured } from "@/lib/sync";
+import { formatDate } from "@/lib/clients";
 
-const PHASE_ONE = [
-  { name: "Fundament: datamodel, rollen en inloggen", done: true },
-  { name: "Huisstijl en app-shell", done: true },
-  { name: "Klantprofielen (actief, gepauzeerd, gestopt)", done: true },
-  { name: "Performance Archive: import CSV, Sheets en PDF-snapshots", done: true },
-  { name: "Kennisbank: scripts, creatives, campagnes, funnels, learnings", done: true },
-  { name: "Datakwaliteit per klant", done: true },
-  { name: "Eigen Meta- en GHL-koppeling van de app getest (Balans, Momentum)", done: false },
+/** What has been built, per phase of the roadmap. Only finished, working parts are ticked. */
+const PHASES: { title: string; items: { name: string; done: boolean }[] }[] = [
+  {
+    title: "Fase 1 – Foundation & Performance Archive",
+    items: [
+      { name: "Datamodel, rollen, inloggen en huisstijl", done: true },
+      { name: "Klantprofielen (actief, gepauzeerd, gestopt)", done: true },
+      { name: "Performance Archive: CSV- en PDF-import, snapshots", done: true },
+      { name: "Kennisbank: creatives, scripts, funnels, learnings", done: true },
+      { name: "Datakwaliteit per klant", done: true },
+      { name: "Meta- en GHL-koppeling voorbereid en testbaar", done: true },
+    ],
+  },
+  {
+    title: "Fase 2 – Live Media Buyer Command Center",
+    items: [
+      { name: "Command Center voor alle actieve klanten", done: true },
+      { name: "Periodes: vandaag, 7, 14, 30 dagen, lifetime, eigen", done: true },
+      { name: "Advertenties actief vs. uitgeschakeld, met GHL-resultaat per ad", done: true },
+      { name: "Signalen: budget, tracking, contract, geen spend, creative-moeheid", done: true },
+      { name: "Advies per advertentie (behouden, monitoren, opschalen, onderzoeken, pauzeren)", done: true },
+      { name: "Dagelijkse automatische sync (klaar; start zodra de sleutels in Vercel staan)", done: false },
+    ],
+  },
 ];
 
 export default async function StatusPage() {
-  // Read the configuration per request, not at build time.
-  await connection();
+  const viewer = await getViewer();
   const connections = getConnections();
   const ready = connections.filter((c) => c.configured).length;
+  const can = syncConfigured();
+  const supabase = await createClient();
+  const { data: runs } = await supabase
+    .from("sync_runs")
+    .select("id, source, kind, status, started_at, finished_at, rows_written, range_start, range_end, error, note, clients(name)")
+    .order("started_at", { ascending: false })
+    .limit(15);
   return (
     <>
       <PageHeader
         title="Systeemstatus"
-        description="Fase 1 – Foundation & Performance Archive. Welke koppelingen er zijn en wat al gebouwd is."
+        description="Koppelingen, synchronisaties en wat er per fase gebouwd is."
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
           title="Koppelingen"
-          description={`${ready} van ${connections.length} ingesteld. Alleen gecontroleerd of de configuratie aanwezig is.`}
+          description={`${ready} van ${connections.length} ingesteld. Sleutels staan alleen op de server (Vercel), nooit in de app of de code.`}
         >
           <ul className="divide-y divide-border">
             {connections.map((c) => (
@@ -43,28 +69,83 @@ export default async function StatusPage() {
                     </span>
                   </p>
                   <p className="text-xs text-muted-foreground">{c.purpose}</p>
-                  {c.configured ? null : (
-                    <p className="mt-1 text-xs">{c.nextStep}</p>
-                  )}
+                  {c.configured ? null : <p className="mt-1 text-xs">{c.nextStep}</p>}
                 </div>
               </li>
             ))}
           </ul>
         </Panel>
-        <Panel title="Voortgang fase 1" description="Onderdelen uit het bouwplan">
-          <ul className="space-y-2.5">
-            {PHASE_ONE.map((p) => (
-              <li key={p.name} className="flex items-start gap-2.5 text-sm">
-                {p.done ? (
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
-                ) : (
-                  <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                )}
-                <span className={p.done ? "" : "text-muted-foreground"}>{p.name}</span>
-              </li>
-            ))}
-          </ul>
+        <Panel
+          title="Synchronisatie"
+          description="Elke ochtend om 6:00 haalt FITLY OS de cijfers van de afgelopen 7 dagen (Meta) en 120 dagen (GHL-leads) op. Alleen lezen: er wordt niets gewijzigd in Meta of GHL."
+        >
+          {viewer?.role === "manager" && (can.meta || can.ghl) ? (
+            <SyncControls />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {can.meta || can.ghl
+                ? "Alleen managers kunnen handmatig synchroniseren."
+                : "Zodra de Meta- en GHL-sleutels in Vercel staan, kun je hier de koppelingen testen en handmatig synchroniseren. Tot dan komen de cijfers uit de eenmalige import van 27-11-2026."}
+            </p>
+          )}
         </Panel>
+      </div>
+
+      <Card className="mt-4 overflow-x-auto">
+        <div className="px-5 pt-5">
+          <h2 className="text-sm font-semibold">Laatste synchronisaties</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Per klant en bron, met het datumbereik en het resultaat.</p>
+        </div>
+        <table className="mt-3 w-full min-w-[760px] text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr className="border-y border-border">
+              <th className="px-5 py-2 font-medium">Klant</th>
+              <th className="px-3 py-2 font-medium">Bron</th>
+              <th className="px-3 py-2 font-medium">Soort</th>
+              <th className="px-3 py-2 font-medium">Periode</th>
+              <th className="px-3 py-2 font-medium">Tijdstip</th>
+              <th className="px-3 py-2 text-right font-medium">Rijen</th>
+              <th className="px-5 py-2 font-medium">Resultaat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(runs ?? []).map((r) => (
+              <tr key={r.id} className="border-b border-border last:border-0">
+                <td className="px-5 py-2">{(r.clients as unknown as { name: string } | null)?.name ?? "—"}</td>
+                <td className="px-3 py-2">{r.source === "meta" ? "Meta" : "GHL"}</td>
+                <td className="px-3 py-2 text-muted-foreground">{r.kind === "api" ? "Automatisch" : "Eenmalige import"}</td>
+                <td className="px-3 py-2 text-muted-foreground">{r.range_start ? `${formatDate(r.range_start)} – ${formatDate(r.range_end)}` : "—"}</td>
+                <td className="px-3 py-2 text-muted-foreground">{new Date(r.finished_at ?? r.started_at).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "short", timeStyle: "short" })}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{r.rows_written ?? "—"}</td>
+                <td className="px-5 py-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <StatusDot tone={r.status === "ok" ? "good" : r.status === "error" ? "bad" : "warn"} />
+                    {r.status === "ok" ? "Gelukt" : r.status === "error" ? `Mislukt: ${r.error}` : "Bezig"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        {PHASES.map((phase) => (
+          <Panel key={phase.title} title={phase.title}>
+            <ul className="space-y-2.5">
+              {phase.items.map((p) => (
+                <li key={p.name} className="flex items-start gap-2.5 text-sm">
+                  {p.done ? (
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
+                  ) : (
+                    <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
+                  <span className={p.done ? "" : "text-muted-foreground"}>{p.name}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ))}
       </div>
     </>
   );

@@ -13,6 +13,7 @@ export type MetaDailyRow = {
   clicks: number | null;
   leads: number | null;
   frequency: number | null;
+  reach: number | null;
 };
 
 type RawInsight = {
@@ -24,6 +25,7 @@ type RawInsight = {
   impressions?: string;
   inline_link_clicks?: string;
   frequency?: string;
+  reach?: string;
   actions?: { action_type: string; value: string }[];
 };
 
@@ -53,6 +55,7 @@ export function toDailyRow(r: RawInsight): MetaDailyRow {
     clicks: n(r.inline_link_clicks),
     leads: r.spend !== undefined ? leadsFromActions(r.actions) : null,
     frequency: n(r.frequency),
+    reach: n(r.reach),
   };
 }
 
@@ -75,7 +78,7 @@ export async function fetchDailyAdInsights(accountId: string, since: string, unt
     level: "ad",
     time_increment: "1",
     time_range: JSON.stringify({ since, until }),
-    fields: "ad_id,ad_name,campaign_name,spend,impressions,inline_link_clicks,frequency,actions",
+    fields: "ad_id,ad_name,campaign_name,spend,impressions,inline_link_clicks,frequency,reach,actions",
     limit: "500",
     access_token: token(),
   });
@@ -88,3 +91,57 @@ export async function fetchDailyAdInsights(accountId: string, since: string, unt
   }
   return rows;
 }
+
+export type MetaAd = {
+  id: string;
+  name: string;
+  effectiveStatus: string;
+  campaignId: string | null;
+  campaignName: string | null;
+  createdTime: string | null;
+};
+
+/** All ads of an account with their delivery status and campaign (no metrics). */
+export async function fetchAds(accountId: string): Promise<MetaAd[]> {
+  const params = new URLSearchParams({
+    fields: "id,name,effective_status,created_time,campaign{id,name}",
+    limit: "500",
+    access_token: token(),
+  });
+  let url: string | undefined = `${GRAPH}/act_${accountId}/ads?${params}`;
+  const ads: MetaAd[] = [];
+  for (let page = 0; url && page < 20; page++) {
+    const r: {
+      data: { id: string; name: string; effective_status: string; created_time?: string; campaign?: { id: string; name: string } }[];
+      paging?: { next?: string };
+    } = await get(url);
+    ads.push(
+      ...r.data.map((a) => ({
+        id: a.id,
+        name: a.name,
+        effectiveStatus: a.effective_status,
+        campaignId: a.campaign?.id ?? null,
+        campaignName: a.campaign?.name ?? null,
+        createdTime: a.created_time ?? null,
+      })),
+    );
+    url = r.paging?.next;
+  }
+  return ads;
+}
+
+/** Dutch label for Meta's effective_status, as stored in ads.status. */
+export const AD_STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "Actief",
+  PAUSED: "Gepauzeerd",
+  CAMPAIGN_PAUSED: "Gepauzeerd",
+  ADSET_PAUSED: "Gepauzeerd",
+  ARCHIVED: "Gearchiveerd",
+  DELETED: "Verwijderd",
+  WITH_ISSUES: "Met problemen",
+  DISAPPROVED: "Afgekeurd",
+  PENDING_REVIEW: "In review",
+  PREAPPROVED: "In review",
+  IN_PROCESS: "In verwerking",
+  PENDING_BILLING_INFO: "Betaalprobleem",
+};

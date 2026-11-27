@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBLIC_PATHS = ["/login", "/auth/"];
+// The cron route checks its own secret; it has no user session.
+const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/"];
 
 /** Keeps the Supabase session fresh and sends visitors without a session to the login page. */
 export async function proxy(request: NextRequest) {
