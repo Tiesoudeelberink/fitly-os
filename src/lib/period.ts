@@ -27,6 +27,9 @@ export function amsterdamDate(iso: string): string {
   return todayAmsterdam(new Date(iso));
 }
 
+/** First day of stored Meta and GHL data (start of the connection). */
+export const DATA_START = "2026-08-01";
+
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

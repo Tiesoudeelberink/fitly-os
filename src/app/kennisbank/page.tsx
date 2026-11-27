@@ -45,8 +45,8 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/kennis
   const chosen = clientList.find((c) => c.slug === p.klant) ?? null;
   const nameOf = new Map(clientList.map((c) => [c.id, c.name]));
   type Hit = { kind: string; id: string; client_id: string | null; title: string; snippet: string; rank: number; created: string | null };
-  const { data: hitData } = q ? await supabase.rpc("search_knowledge", { p_query: q }) : { data: null };
-  const hits = ((hitData ?? []) as Hit[]).filter((h) => !chosen || h.client_id === chosen.id || h.client_id === null);
+  const { data: hitData } = q ? await supabase.rpc("search_knowledge", { p_query: q, p_client: chosen?.id ?? null }) : { data: null };
+  const hits = (hitData ?? []) as Hit[];
   const linkOf = (h: Hit) =>
     h.kind === "creative" ? `/creatives/${h.id}` : h.kind === "script" ? "/creatives/scripts" : h.kind === "logboek" ? `/logboek${h.client_id ? `?klant=${clientList.find((c) => c.id === h.client_id)?.slug ?? ""}` : ""}` : `#k-${h.id}`;
 

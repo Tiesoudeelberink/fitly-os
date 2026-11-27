@@ -43,7 +43,8 @@ export default async function ScriptsPage({ searchParams }: PageProps<"/creative
   const adOf = new Map(creatives.map((c) => [c.id, c]));
   const nameOf = new Map((clients ?? []).map((c) => [c.id, c.name]));
   const klant = typeof sp.klant === "string" ? sp.klant : "";
-  const shown = items.filter((i) => !klant || i.client_id === klant);
+  // Only content with a script, hook or angle belongs in the script pipeline (not plain filming items).
+  const shown = items.filter((i) => (!klant || i.client_id === klant) && Boolean(i.script?.trim() || i.hook?.trim() || i.angle?.trim()));
   const rows = shown.map((i) => ({ i, ad: i.ad_id ? adOf.get(i.ad_id) : undefined })).map((r) => ({ ...r, st: stages(r.i, r.ad) }));
   const count = (k: (typeof COLUMNS)[number]) => rows.filter((r) => (k === "Getest" ? r.st.Getest === "getest" : r.st[k])).length;
   const adsByClient = [...new Map(creatives.map((c) => [c.client_id, c.client.name])).entries()]

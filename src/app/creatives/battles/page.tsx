@@ -47,7 +47,7 @@ export default async function BattlesPage({ searchParams }: PageProps<"/creative
         </Panel>
         {viewer.role !== "sales" ? (
           <Panel title="Nieuwe battle" className="lg:col-span-2">
-            <BattleForm options={options} preselect={typeof sp.met === "string" ? sp.met : undefined} />
+            <BattleForm options={options} preselect={typeof sp.met === "string" && options.some((o) => o.id === sp.met) ? sp.met : undefined} />
           </Panel>
         ) : null}
       </div>

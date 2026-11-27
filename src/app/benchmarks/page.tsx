@@ -4,7 +4,7 @@ import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { CLIENT_SELECT, TYPE_LABEL, formatDate, type ClientRow, type ClientType } from "@/lib/clients";
 import { covers, getLatestSyncs } from "@/lib/performance";
-import { todayAmsterdam } from "@/lib/period";
+import { DATA_START, todayAmsterdam } from "@/lib/period";
 import { cn, formatCount, formatEuro, formatPct } from "@/lib/utils";
 
 type Meta = { client_id: string; spend: number | null; meta_leads: number | null };
@@ -48,26 +48,31 @@ export default async function BenchmarksPage() {
     return {
       c, spend, mLeads, g,
       cpl: spend !== null && mLeads ? spend / mLeads : null,
-      cpc: spend !== null && gClients ? spend / gClients : null,
+      // Spend €0 means the account did not advertise: no cost per client to compare.
+      cpc: spend !== null && spend > 0 && gClients ? spend / gClients : null,
       l2c: g && Number(g.leads) ? Number(g.clients) / Number(g.leads) : null,
       showRate: g && Number(g.shows) + Number(g.no_shows) ? Number(g.shows) / (Number(g.shows) + Number(g.no_shows)) : null,
       days: g?.median_days_to_client != null ? Number(g.median_days_to_client) : null,
-      dataStart: ms?.range_start ?? null,
+      metaKnown: Boolean(m),
     };
   }).filter((p) => (p.spend ?? 0) > 0 || p.g);
 
   const types = [...new Set(per.map((p) => p.c.type ?? "overig"))] as ClientType[];
   const bench = types.map((t) => {
     const list = per.filter((p) => (p.c.type ?? "overig") === t);
-    const withMeta = list.filter((p) => p.spend !== null && p.mLeads);
-    const withBoth = list.filter((p) => p.spend !== null && p.g && Number(p.g.clients));
+    // Pool over every client with known data, including those without any lead or client, so
+    // poor accounts are not silently left out (no survivorship bias).
+    const withMeta = list.filter((p) => p.spend !== null && p.spend > 0);
+    const withBoth = list.filter((p) => p.spend !== null && p.spend > 0 && p.g);
     const pooled = (num: number, den: number) => (den ? num / den : null);
     return {
       t, n: list.length, nGhl: list.filter((p) => p.g).length,
       cplPooled: pooled(withMeta.reduce((s, p) => s + p.spend!, 0), withMeta.reduce((s, p) => s + p.mLeads!, 0)),
-      cplMedian: median(withMeta.map((p) => p.cpl!)),
+      cplMedian: median(withMeta.filter((p) => p.cpl !== null).map((p) => p.cpl!)),
+      noLeads: withMeta.filter((p) => !p.mLeads).length,
+      noClients: withBoth.filter((p) => !Number(p.g!.clients)).length,
       cpcPooled: pooled(withBoth.reduce((s, p) => s + p.spend!, 0), withBoth.reduce((s, p) => s + Number(p.g!.clients), 0)),
-      cpcMedian: median(withBoth.map((p) => p.cpc!)),
+      cpcMedian: median(withBoth.filter((p) => p.cpc !== null).map((p) => p.cpc!)),
       l2c: median(list.filter((p) => p.l2c !== null).map((p) => p.l2c!)),
       showRate: median(list.filter((p) => p.showRate !== null).map((p) => p.showRate!)),
       days: median(list.filter((p) => p.days !== null).map((p) => p.days!)),
@@ -81,7 +86,9 @@ export default async function BenchmarksPage() {
     const rows = mm.filter((r) => r.client_id === p.c.id);
     const first = rows[0]?.first_spend ?? null;
     const contractStart = [...p.c.contracts].sort((a, b) => a.start_date.localeCompare(b.start_date))[0]?.start_date ?? null;
-    const observed = Boolean(first && p.dataStart && first > p.dataStart && (!contractStart || contractStart >= p.dataStart));
+    // The start is only known when both the first spend and the first contract lie after the
+    // first day of stored data; otherwise the client's first months are missing.
+    const observed = Boolean(first && first > DATA_START && (!contractStart || contractStart >= DATA_START));
     return { p, first, contractStart, observed, rows };
   }).filter((x) => x.first);
   const included = cohort.filter((x) => x.observed);
@@ -100,7 +107,7 @@ export default async function BenchmarksPage() {
     <>
       <PageHeader title="Benchmarks" description="Wat normaal is per klanttype, over alle Fitly-klanten. Gebruik het om een account op waarde te schatten, niet als harde norm." />
       <Card className="mb-3 overflow-x-auto">
-        <div className="px-5 pt-5"><h2 className="text-sm font-semibold">Per klanttype</h2><p className="mt-0.5 text-xs text-muted-foreground">Gepoold = totale spend gedeeld door het totaal; mediaan = de middelste klant. Bij minder dan 3 klanten is een benchmark indicatief.</p></div>
+        <div className="px-5 pt-5"><h2 className="text-sm font-semibold">Per klanttype</h2><p className="mt-0.5 text-xs text-muted-foreground">Gepoold = totale spend gedeeld door het totaal, inclusief klanten zonder resultaat; mediaan = de middelste klant met resultaat. Klanten tellen zoals in het Command Center (alle GHL-klanten van de leads). Bij minder dan 3 klanten is een benchmark indicatief.</p></div>
         <table className="mt-3 w-full min-w-[960px] text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-y border-border">
@@ -115,7 +122,7 @@ export default async function BenchmarksPage() {
                 <td className="px-3 py-2.5 text-right tabular-nums">{b.n}{b.nGhl !== b.n ? ` (${b.nGhl} met GHL)` : ""}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(b.cplPooled)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(b.cplMedian)}</td>
-                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatEuro(b.cpcPooled)}</td>
+                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatEuro(b.cpcPooled)}{b.noClients ? <span className="block text-[11px] font-normal text-muted-foreground">incl. {b.noClients} zonder klant</span> : null}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(b.cpcMedian)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatPct(b.l2c)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatPct(b.showRate)}</td>
@@ -143,7 +150,7 @@ export default async function BenchmarksPage() {
                 <td className="px-3 py-2.5 text-right text-muted-foreground">{p.c.type ? TYPE_LABEL[p.c.type] : "N/B"}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(p.spend)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(p.cpl)}</td>
-                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{p.g ? (p.cpc === null ? "–" : formatEuro(p.cpc)) : "N/B"}</td>
+                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{p.g && p.metaKnown ? (p.cpc !== null ? formatEuro(p.cpc) : p.spend && Number(p.g.clients) === 0 ? "geen klant" : "–") : "N/B"}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatPct(p.l2c)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatPct(p.showRate)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{p.days === null ? "N/B" : Math.round(p.days)}</td>

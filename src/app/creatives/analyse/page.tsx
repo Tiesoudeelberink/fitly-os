@@ -50,8 +50,8 @@ function GroupTable({ title, description, groups, limit = 12 }: { title: string;
                   {!g.s.enough ? <span className="text-[11px]">te weinig data om te vergelijken</span> : null}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{g.s.ads}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(g.s.spend)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{formatCount(g.s.metaLeads)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{g.s.spendKnown ? formatEuro(g.s.spend) : "N/B"}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{g.s.spendKnown ? formatCount(g.s.metaLeads) : "N/B"}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatEuro(g.s.cpl)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatPct(g.s.ctr)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{g.s.ghlAds ? formatPct(g.s.leadToClient) : "N/B"}</td>
@@ -110,7 +110,7 @@ export default async function AnalysePage({ searchParams }: PageProps<"/creative
         <button type="submit" className="h-9 rounded-md border border-border px-3 text-sm hover:bg-muted">Toon</button>
       </form>
       <p className="mb-5 text-xs text-muted-foreground">
-        {s.ads} creatives · {formatEuro(s.spend)} spend · {formatCount(s.metaLeads)} Meta-leads · {s.ghlAds} creatives met GHL-data ({formatCount(s.clients)} klanten). Bron: Meta en GoHighLevel via het Meta-ad-ID. Klanten en kosten per klant alleen over creatives van klanten met GHL.
+        {s.ads} creatives · {s.spendKnown ? formatEuro(s.spend) : "N/B"} spend · {formatCount(s.metaLeads)} Meta-leads · {s.ghlAds} creatives met GHL-data ({formatCount(s.clients)} klanten). Bron: Meta en GoHighLevel via het Meta-ad-ID. Klanten en kosten per klant alleen over creatives van klanten met GHL.
       </p>
 
       <div className="space-y-6">

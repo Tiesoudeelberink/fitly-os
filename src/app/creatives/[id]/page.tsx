@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getLatestSyncs } from "@/lib/performance";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Card, KpiTile, PageHeader, Panel } from "@/components/ui";
@@ -30,12 +31,13 @@ export default async function CreativePage({ params, searchParams }: PageProps<"
   const supabase = await createClient();
   const { data: ad } = await supabase.from("ads").select("client_id").eq("id", id).maybeSingle();
   if (!ad) notFound();
-  const [list, lifetime, { data: daily }, { data: breakdowns }, { data: battles }] = await Promise.all([
+  const [list, lifetime, { data: daily }, { data: breakdowns }, { data: battles }, syncs] = await Promise.all([
     getCreatives(period, { clientId: ad.client_id }),
     getCreatives({ since: null, until: today }, { clientId: ad.client_id }),
     supabase.rpc("ad_daily_stats", { p_ad: id }),
     supabase.from("ad_breakdowns").select("dimension, key1, key2, spend, impressions, leads, period_start, period_end").eq("ad_id", id),
     supabase.from("creative_battles").select("id, title, conclusion").contains("ad_ids", [id]),
+    getLatestSyncs(),
   ]);
   const c = list.find((x) => x.id === id);
   const life = lifetime.find((x) => x.id === id);
@@ -59,7 +61,10 @@ export default async function CreativePage({ params, searchParams }: PageProps<"
   if (rows.length) {
     const byDate = new Map(rows.map((r) => [r.date, r]));
     const start = period.since ?? rows[0].date;
-    for (let d = start; d <= period.until; d = addDays(d, 1)) {
+    // Stop at the last synced day: later days are unknown, not zero.
+    const metaEnd = syncs.find((x) => x.client_id === ad.client_id && x.source === "meta")?.range_end ?? rows[rows.length - 1].date;
+    const end = metaEnd < period.until ? metaEnd : period.until;
+    for (let d = start; d <= end; d = addDays(d, 1)) {
       const r = byDate.get(d);
       days.push({ date: d, spend: Number(r?.spend ?? 0), leads: Number(r?.leads ?? 0) });
     }

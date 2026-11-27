@@ -6,7 +6,7 @@ import { reconcile } from "@/lib/reconcile";
 import { storeThumbnail } from "@/lib/thumbnails";
 import { fetchLeads } from "@/lib/integrations/ghl";
 import { mapStage } from "@/lib/stages";
-import { addDays, todayAmsterdam } from "@/lib/period";
+import { addDays, DATA_START, todayAmsterdam } from "@/lib/period";
 
 /**
  * Daily sync. Reads Meta and GHL (never writes there) and stores the result as live data.
@@ -66,9 +66,11 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
     const { data: campRows } = await admin.from("campaigns").select("id, meta_campaign_id").eq("client_id", client.id);
     const campId = new Map((campRows ?? []).map((c) => [c.meta_campaign_id, c.id]));
 
-    // Creative text is refreshed from Meta; when Meta returns none, the stored text stays.
-    const before = await fetchAll<{ meta_ad_id: string; headline: string | null; body: string | null }>((from, to) =>
-      admin.from("ads").select("meta_ad_id, headline, body").eq("client_id", client.id).order("id").range(from, to));
+    // Creative fields are refreshed from Meta; when Meta returns none for a field, the stored value
+    // stays (Meta sometimes omits creative details for older or archived ads).
+    type Prev = { meta_ad_id: string; headline: string | null; body: string | null; creative_id: string | null; object_type: string | null; format: string | null; cta_type: string | null; link_url: string | null; meta_video_id: string | null; text_variants: unknown; adset_id: string | null; destination_type: string | null; optimization_goal: string | null };
+    const before = await fetchAll<Prev>((from, to) =>
+      admin.from("ads").select("meta_ad_id, headline, body, creative_id, object_type, format, cta_type, link_url, meta_video_id, text_variants, adset_id, destination_type, optimization_goal").eq("client_id", client.id).order("id").range(from, to));
     const prev = new Map(before.map((b) => [b.meta_ad_id, b]));
     const now0 = new Date().toISOString();
     if (ads.length) {
@@ -81,18 +83,18 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
           campaign_id: a.campaignId ? campId.get(a.campaignId) ?? null : null,
           campaign_name: a.campaignName,
           started_on: a.createdTime?.slice(0, 10) ?? null,
-          creative_id: a.creative.id,
-          object_type: a.creative.objectType,
-          format: a.creative.format,
+          creative_id: a.creative.id || prev.get(a.id)?.creative_id || null,
+          object_type: a.creative.objectType || prev.get(a.id)?.object_type || null,
+          format: a.creative.format || prev.get(a.id)?.format || null,
           headline: a.creative.title || prev.get(a.id)?.headline || null,
           body: a.creative.body || prev.get(a.id)?.body || null,
-          cta_type: a.creative.cta,
-          link_url: a.creative.linkUrl,
-          meta_video_id: a.creative.videoId,
-          text_variants: a.creative.textVariants,
-          adset_id: a.adset.id,
-          destination_type: a.adset.destinationType,
-          optimization_goal: a.adset.optimizationGoal,
+          cta_type: a.creative.cta || prev.get(a.id)?.cta_type || null,
+          link_url: a.creative.linkUrl || prev.get(a.id)?.link_url || null,
+          meta_video_id: a.creative.videoId || prev.get(a.id)?.meta_video_id || null,
+          text_variants: a.creative.textVariants ?? prev.get(a.id)?.text_variants ?? null,
+          adset_id: a.adset.id || prev.get(a.id)?.adset_id || null,
+          destination_type: a.adset.destinationType || prev.get(a.id)?.destination_type || null,
+          optimization_goal: a.adset.optimizationGoal || prev.get(a.id)?.optimization_goal || null,
           creative_synced_at: now0,
           updated_at: now0,
         })),
@@ -126,13 +128,15 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
       if (error) throw new Error(`cijfers: ${error.message}`);
     }
 
-    // Images for ads that have none yet (Meta's links expire, so a copy is stored).
-    const noThumb = await fetchAll<{ id: string; meta_ad_id: string }>((from, to) =>
-      admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id).is("thumbnail_path", null).order("id").range(from, to));
+    // Images for ads without one, or whose creative changed since the image was stored
+    // (Meta's links expire, so a copy is kept).
+    const thumbs = await fetchAll<{ id: string; meta_ad_id: string; thumbnail_path: string | null; creative_id: string | null; thumbnail_creative_id: string | null }>((from, to) =>
+      admin.from("ads").select("id, meta_ad_id, thumbnail_path, creative_id, thumbnail_creative_id").eq("client_id", client.id).order("id").range(from, to));
+    const stale = thumbs.filter((t) => !t.thumbnail_path || (t.creative_id && t.creative_id !== t.thumbnail_creative_id));
     const imageOf = new Map(ads.map((a) => [a.id, a.creative.imageUrl]));
-    for (const a of noThumb.slice(0, 40)) {
+    for (const a of stale.slice(0, 40)) {
       const url = imageOf.get(a.meta_ad_id);
-      if (url) await storeThumbnail(a.id, url).catch(() => undefined);
+      if (url) await storeThumbnail(a.id, url, a.creative_id).catch(() => undefined);
     }
     return stats.length;
   });
@@ -203,12 +207,10 @@ export async function syncGhl(client: Client, since: string, until: string): Pro
   return { ...result, client: client.name };
 }
 
-/** First day of stored Meta data: breakdowns cover this day up to today. */
-export const DATA_START = "2026-08-01";
 
 /**
  * Audience (age, gender) and placement per ad from DATA_START up to today. Stored only when the
- * rows add up to the account's own totals (leads exactly, spend within 50 cent of rounding).
+ * rows add up to the account's own totals (leads within 1%, spend within 50 cent of rounding).
  */
 export async function syncBreakdowns(client: Client, until: string): Promise<SyncResult> {
   const accountId = client.meta_ad_account_id!;
@@ -222,7 +224,8 @@ export async function syncBreakdowns(client: Client, until: string): Promise<Syn
     const total = { spend: account.reduce((t, d) => t + d.spend, 0), leads: account.reduce((t, d) => t + d.leads, 0) };
     for (const [name, rows] of [["doelgroep", age], ["plaatsing", place]] as const) {
       const spend = rows.reduce((t, r) => t + r.spend, 0), leads = rows.reduce((t, r) => t + r.leads, 0);
-      if (leads !== total.leads || Math.abs(spend - total.spend) > 0.5) {
+      // Leads may differ by at most 1% (min. 1): Meta attributes a few leads differently per breakdown.
+      if (Math.abs(leads - total.leads) > Math.max(1, Math.round(total.leads * 0.01)) || Math.abs(spend - total.spend) > 0.5) {
         throw new Error(`${name} telt niet op tot het accounttotaal (€${spend.toFixed(2)}/${leads} vs €${total.spend.toFixed(2)}/${total.leads}), niets opgeslagen`);
       }
     }
@@ -235,15 +238,16 @@ export async function syncBreakdowns(client: Client, until: string): Promise<Syn
       period_start: DATA_START, period_end: until, spend: r.spend, impressions: r.impressions, leads: r.leads, synced_at: now,
     });
     const rows = [...age.filter((r) => adId.has(r.adId)).map(toRow("leeftijd_geslacht")), ...place.filter((r) => adId.has(r.adId)).map(toRow("plaatsing"))];
-    // Replace this client's previous breakdowns (one current period per ad).
-    const ids = [...new Set(rows.map((r) => r.ad_id))];
-    for (let i = 0; i < ids.length; i += 200) {
-      const { error } = await admin.from("ad_breakdowns").delete().in("ad_id", ids.slice(i, i + 200));
-      if (error) throw new Error(`doelgroep verwijderen: ${error.message}`);
-    }
+    // Write the new period first, then remove this client's older periods: if writing fails, the
+    // previous breakdowns stay intact instead of leaving a gap.
     for (let i = 0; i < rows.length; i += 500) {
-      const { error } = await admin.from("ad_breakdowns").insert(rows.slice(i, i + 500));
+      const { error } = await admin.from("ad_breakdowns").upsert(rows.slice(i, i + 500), { onConflict: "ad_id,dimension,key1,key2,period_start,period_end" });
       if (error) throw new Error(`doelgroep: ${error.message}`);
+    }
+    const allIds = adRows.map((a) => a.id);
+    for (let i = 0; i < allIds.length; i += 200) {
+      const { error } = await admin.from("ad_breakdowns").delete().in("ad_id", allIds.slice(i, i + 200)).lt("synced_at", now);
+      if (error) throw new Error(`oude doelgroepdata verwijderen: ${error.message}`);
     }
     return rows.length;
   });

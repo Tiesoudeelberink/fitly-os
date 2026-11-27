@@ -82,7 +82,8 @@ export async function getCreatives(period: { since: string | null; until: string
       intakes: ghlKnown ? num(p?.intakes) ?? 0 : null,
       shows: ghlKnown ? num(p?.shows) ?? 0 : null,
       clients: ghlKnown ? num(p?.clients) ?? 0 : null,
-      dealValue: ghlKnown && num(p?.clients) ? num(p?.deal_value) : null,
+      // Deal value is only complete when every client has a value; otherwise it is unknown (N/B).
+      dealValue: ghlKnown && num(p?.clients) && !Number(p?.clients_without_value ?? 0) ? num(p?.deal_value) : null,
       clientsWithoutValue: Number(p?.clients_without_value ?? 0),
       openLeads: ghlKnown ? num(p?.open_leads) ?? 0 : null,
     };
@@ -135,8 +136,9 @@ export function hookOf(body: string | null): string | null {
 
 /** Totals for a group of creatives; GHL figures only over creatives whose GHL is known. */
 export function sumGroup(list: Creative[]) {
-  const t = { ads: list.length, spend: 0, impressions: 0, clicks: 0, metaLeads: 0, ghlSpend: 0, leads: 0, intakes: 0, clients: 0, dealValue: 0, ghlAds: 0 };
+  const t = { ads: list.length, spend: 0, impressions: 0, clicks: 0, metaLeads: 0, ghlSpend: 0, leads: 0, intakes: 0, clients: 0, dealValue: 0, ghlAds: 0, metaAds: 0, dealUnknown: 0 };
   for (const c of list) {
+    if (c.r.spend !== null) t.metaAds++;
     t.spend += c.r.spend ?? 0;
     t.impressions += c.r.impressions ?? 0;
     t.clicks += c.r.clicks ?? 0;
@@ -148,10 +150,13 @@ export function sumGroup(list: Creative[]) {
       t.intakes += c.r.intakes ?? 0;
       t.clients += c.r.clients ?? 0;
       t.dealValue += c.r.dealValue ?? 0;
+      if (c.r.clients && c.r.dealValue === null) t.dealUnknown++;
     }
   }
   return {
     ...t,
+    /** Null when no creative in the group has known Meta data (shown as N/B, not €0). */
+    spendKnown: t.metaAds > 0,
     cpl: t.metaLeads ? t.spend / t.metaLeads : null,
     ctr: t.impressions ? t.clicks / t.impressions : null,
     costPerClient: t.clients ? t.ghlSpend / t.clients : null,

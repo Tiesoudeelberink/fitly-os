@@ -36,16 +36,22 @@ export default async function BattlePage({ params }: PageProps<"/creatives/battl
   const all = await getCreatives({ since: null, until: todayAmsterdam() });
   const ads = (battle.ad_ids as string[]).map((a) => all.find((c) => c.id === a)).filter(Boolean) as Creative[];
 
-  // Statistical checks between the best two on lead → client and link CTR.
+  // Statistical check between the best two on lead → client. Only when both are above the test
+  // threshold and each has at least 5 clients and 5 non-clients (otherwise the test is unreliable).
+  // CTR is not tested: impressions of the same person are not independent observations.
   const byL2C = [...ads].filter((c) => c.r.leads).sort((a, b) => (b.leadToClient ?? 0) - (a.leadToClient ?? 0));
-  const pClients = byL2C.length >= 2 ? proportionTest(byL2C[0].r.clients ?? 0, byL2C[0].r.leads ?? 0, byL2C[1].r.clients ?? 0, byL2C[1].r.leads ?? 0) : null;
-  const byCtr = [...ads].filter((c) => c.r.impressions).sort((a, b) => (b.r.clicks ?? 0) / b.r.impressions! - (a.r.clicks ?? 0) / a.r.impressions!);
-  const pCtr = byCtr.length >= 2 ? proportionTest(byCtr[0].r.clicks ?? 0, byCtr[0].r.impressions ?? 0, byCtr[1].r.clicks ?? 0, byCtr[1].r.impressions ?? 0) : null;
+  const [a1, a2] = byL2C;
+  const enoughArm = (c?: Creative) => Boolean(c && c.tested && (c.r.clients ?? 0) >= 5 && (c.r.leads ?? 0) - (c.r.clients ?? 0) >= 5);
+  const testable = byL2C.length >= 2 && enoughArm(a1) && enoughArm(a2);
+  const pClients = testable ? proportionTest(a1.r.clients ?? 0, a1.r.leads ?? 0, a2.r.clients ?? 0, a2.r.leads ?? 0) : null;
   const allTested = ads.every((c) => c.tested);
-  const verdict = (p: number | null, a?: Creative, b?: Creative) =>
-    p === null || !a || !b ? "Niet te beoordelen (te weinig data)." :
-    p < 0.05 ? `${a.name} scoort duidelijk beter dan ${b.name} (p = ${p.toFixed(3)}, statistisch significant).` :
-    `Nog geen duidelijke winnaar (p = ${p.toFixed(2)}): het verschil kan toeval zijn. Laat beide langer lopen.`;
+  const openLeads = ads.reduce((t, c) => t + (c.r.openLeads ?? 0), 0);
+  const significant = pClients !== null && pClients < 0.05;
+  const verdict =
+    byL2C.length < 2 ? "Niet te beoordelen: minstens twee creatives met GHL-leads nodig." :
+    !testable ? "Nog niet te toetsen: beide creatives moeten boven de testdrempel zitten en elk minstens 5 klanten en 5 leads zonder klant hebben." :
+    significant ? `${a1.name} zet duidelijk beter om dan ${a2.name} (p = ${pClients!.toFixed(3)}, statistisch significant).` :
+    `Nog geen duidelijke winnaar (p = ${pClients!.toFixed(2)}): het verschil kan toeval zijn. Laat beide langer lopen.`;
 
   return (
     <>
@@ -93,10 +99,11 @@ export default async function BattlePage({ params }: PageProps<"/creatives/battl
       </Card>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
-        <Panel title="Wat zeggen de cijfers?" description="Toets op het verschil tussen de beste twee. Significant = waarschijnlijk geen toeval (p < 0,05).">
+        <Panel title="Wat zeggen de cijfers?" description="Toets op lead → klant tussen de beste twee. Significant = waarschijnlijk geen toeval (p < 0,05).">
           <ul className="space-y-2 text-sm">
-            <li><span className="text-muted-foreground">Lead → klant: </span>{verdict(pClients, byL2C[0], byL2C[1])}</li>
-            <li><span className="text-muted-foreground">Link-CTR: </span>{verdict(pCtr, byCtr[0], byCtr[1])}</li>
+            <li><span className="text-muted-foreground">Lead → klant: </span>{verdict}</li>
+            <li className="text-muted-foreground">CTR, CPL en spend zijn ter info: die worden niet getoetst, omdat klikken en vertoningen van dezelfde mensen geen onafhankelijke metingen zijn en een lage CPL nog geen klanten betekent.</li>
+            {openLeads ? <li className="text-warn">{formatCount(openLeads)} leads zijn nog in behandeling; die kunnen nog klant worden en de uitslag veranderen.</li> : null}
             {!allTested ? <li className="text-warn">Niet alle creatives zitten boven de testdrempel: trek nog geen harde conclusie.</li> : null}
             <li className="text-xs text-muted-foreground">Creatives van verschillende klanten hebben een andere markt en salesopvolging; vergelijk bij voorkeur binnen één klant.</li>
           </ul>
@@ -107,7 +114,7 @@ export default async function BattlePage({ params }: PageProps<"/creatives/battl
               <input type="hidden" name="id" value={battle.id} />
               <Field label="Conclusie" htmlFor="conclusion"><Textarea id="conclusion" name="conclusion" rows={3} defaultValue={battle.conclusion ?? ""} /></Field>
               <Field label="Bewijsniveau" htmlFor="evidence">
-                <Select id="evidence" name="evidence" defaultValue={battle.evidence ?? (pClients !== null && pClients < 0.05 ? "bewezen" : "hypothese")}>
+                <Select id="evidence" name="evidence" defaultValue={battle.evidence ?? (significant && allTested ? "bewezen" : "hypothese")}>
                   {EVIDENCE.map((e) => <option key={e} value={e}>{EVIDENCE_LABEL[e]}</option>)}
                 </Select>
               </Field>
