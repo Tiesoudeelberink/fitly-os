@@ -68,7 +68,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/taken">) {
               .filter(([, list]) => list.length)
               .map(([title, list]) => (
                 <Panel key={title} title={`${title} (${list.length})`}>
-                  <TaskList tasks={list} today={today} />
+                  <TaskList tasks={list} today={today} viewerId={viewer.userId} isManager={viewer.role === "manager"} />
                 </Panel>
               ))
           )}

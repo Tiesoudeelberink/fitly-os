@@ -6,7 +6,9 @@ import { PRIORITY_LABEL, type Task } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 
 /** A list of tasks with a done toggle. `today` decides what is overdue. */
-export function TaskList({ tasks, today, showClient = true }: { tasks: Task[]; today: string; showClient?: boolean }) {
+export function TaskList({
+  tasks, today, showClient = true, viewerId, isManager = false,
+}: { tasks: Task[]; today: string; showClient?: boolean; viewerId: string; isManager?: boolean }) {
   return (
     <ul className="divide-y divide-border">
       {tasks.map((t) => {
@@ -41,12 +43,14 @@ export function TaskList({ tasks, today, showClient = true }: { tasks: Task[]; t
                 {t.assignee_profile ? ` · ${t.assignee_profile.full_name ?? t.assignee_profile.email}` : ""}
               </p>
             </div>
-            <form action={deleteTaskAction}>
-              <input type="hidden" name="id" value={t.id} />
-              <button type="submit" aria-label="Verwijder taak" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-bad">
-                <Trash2 className="size-3.5" aria-hidden />
-              </button>
-            </form>
+            {isManager || t.created_by === viewerId ? (
+              <form action={deleteTaskAction}>
+                <input type="hidden" name="id" value={t.id} />
+                <button type="submit" aria-label="Verwijder taak" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-bad">
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </form>
+            ) : null}
           </li>
         );
       })}

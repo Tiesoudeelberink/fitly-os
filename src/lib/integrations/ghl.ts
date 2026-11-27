@@ -1,5 +1,6 @@
 import "server-only";
 import { mapStage, metaAdIdOf, type FitlyStage } from "@/lib/stages";
+import { amsterdamDate } from "@/lib/period";
 
 /**
  * Read-only client for the GoHighLevel API v2. Token (env GHL_AGENCY_TOKEN, or GHL_TOKENS as a JSON map
@@ -31,7 +32,9 @@ export type GhlLead = {
   stageName: string;
   stage: FitlyStage;
   leadDate: string;
-  clientDate: string | null;
+  /** Date (Amsterdam) of the last stage change: the client date when the final stage is "klant". */
+  stageChangeDate: string;
+  won: boolean;
   deal: "open" | "gewonnen" | "verloren";
   dealValue: number | null;
   metaAdId: string | null;
@@ -57,8 +60,9 @@ export function toLead(o: RawOpportunity, stageNames: Map<string, string>): GhlL
     pipelineStageId: o.pipelineStageId,
     stageName,
     stage,
-    leadDate: o.createdAt.slice(0, 10),
-    clientDate: stage === "klant" ? (o.lastStageChangeAt ?? o.createdAt).slice(0, 10) : null,
+    leadDate: amsterdamDate(o.createdAt),
+    stageChangeDate: amsterdamDate(o.lastStageChangeAt ?? o.createdAt),
+    won: o.status === "won",
     deal: o.status === "won" || stage === "klant" ? "gewonnen" : o.status === "lost" || o.status === "abandoned" ? "verloren" : "open",
     dealValue: typeof o.monetaryValue === "number" ? o.monetaryValue : null,
     metaAdId: metaAdIdOf(o.attributions),
@@ -79,24 +83,26 @@ export async function fetchLeadPipelines(locationId: string): Promise<Pipeline[]
   return follow.length ? follow : r.pipelines;
 }
 
-/** All opportunities in the lead pipelines created on or after `since` (YYYY-MM-DD). */
+/** All opportunities in the lead pipelines created on or after `since` (YYYY-MM-DD, Amsterdam). */
 export async function fetchLeads(locationId: string, since: string): Promise<GhlLead[]> {
   const pipelines = await fetchLeadPipelines(locationId);
   const stageNames = new Map(pipelines.flatMap((p) => p.stages.map((s) => [s.id, s.name] as const)));
   const leads: GhlLead[] = [];
+  const MAX_PAGES = 200;
   for (const p of pipelines) {
     let cursor = "";
-    for (let page = 0; page < 60; page++) {
+    let page = 0;
+    // Read every page: the sort order of the search is not guaranteed, so no early stop.
+    for (; page < MAX_PAGES; page++) {
       const r = await get<{ opportunities: RawOpportunity[]; meta?: { startAfter?: number; startAfterId?: string } }>(
         locationId,
         `/opportunities/search?location_id=${locationId}&pipeline_id=${p.id}&status=all&limit=100${cursor}`,
       );
-      const fresh = r.opportunities.filter((o) => o.createdAt.slice(0, 10) >= since);
-      leads.push(...fresh.map((o) => toLead(o, stageNames)));
-      // Results are newest first: once a page goes past `since`, older pages are not needed.
-      if (r.opportunities.length < 100 || fresh.length < r.opportunities.length || !r.meta?.startAfterId) break;
+      for (const o of r.opportunities) if (amsterdamDate(o.createdAt) >= since) leads.push(toLead(o, stageNames));
+      if (r.opportunities.length < 100 || !r.meta?.startAfterId) break;
       cursor = `&startAfter=${r.meta.startAfter}&startAfterId=${r.meta.startAfterId}`;
     }
+    if (page >= MAX_PAGES) throw new Error(`GHL: meer dan ${MAX_PAGES * 100} opportunities in pijplijn "${p.name}"; sync afgebroken om onvolledige data te voorkomen`);
   }
   return leads;
 }

@@ -33,10 +33,11 @@ const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
  */
 export async function draftUpdate(clientId: string, kind: "week" | "maand", start: string, end: string) {
   const supabase = await createClient();
-  const [{ data: client }, { data: stats }, { data: funnel }, { data: log }, { data: tasks }] = await Promise.all([
+  const [{ data: client }, { data: stats }, { data: funnel }, { data: syncs }, { data: log }, { data: tasks }] = await Promise.all([
     supabase.from("clients").select("name, ghl_location_id, meta_ad_account_id").eq("id", clientId).single(),
-    supabase.rpc("ad_period_stats", { p_since: start, p_until: end }),
-    supabase.rpc("lead_period_funnel", { p_since: start, p_until: end }),
+    supabase.rpc("ad_period_stats", { p_since: start, p_until: end, p_client: clientId }),
+    supabase.rpc("lead_period_funnel", { p_since: start, p_until: end, p_client: clientId }),
+    supabase.rpc("latest_sync_runs"),
     supabase
       .from("activity_log")
       .select("kind, decision, title, ads(name)")
@@ -53,26 +54,38 @@ export async function draftUpdate(clientId: string, kind: "week" | "maand", star
       .order("due_date", { ascending: true, nullsFirst: false })
       .limit(5),
   ]);
-  const own = <T extends { client_id: string }>(rows: T[] | null) => (rows ?? []).filter((r) => r.client_id === clientId);
-  const st = own(stats as { client_id: string; spend: number; meta_leads: number }[] | null);
-  const fu = own(funnel as { client_id: string; leads: number; intakes: number; shows: number; clients: number }[] | null);
+  const st = (stats ?? []) as { spend: number; meta_leads: number }[];
+  const fu = (funnel ?? []) as { leads: number; intakes: number; shows: number; clients: number }[];
   const spend = st.reduce((t, r) => t + n(r.spend), 0);
   const metaLeads = st.reduce((t, r) => t + n(r.meta_leads), 0);
-  const hasGhl = Boolean(client?.ghl_location_id);
-  const leads = hasGhl ? fu.reduce((t, r) => t + n(r.leads), 0) : metaLeads;
+  const ghlLeads = fu.reduce((t, r) => t + n(r.leads), 0);
   const intakes = fu.reduce((t, r) => t + n(r.intakes), 0);
   const shows = fu.reduce((t, r) => t + n(r.shows), 0);
   const clients = fu.reduce((t, r) => t + n(r.clients), 0);
+  // Numbers only when stored data covers the whole period; otherwise a placeholder, never a 0.
+  type Sync = { client_id: string; source: string; range_start: string | null; range_end: string | null };
+  const sync = (source: string) => ((syncs ?? []) as Sync[]).find((x) => x.client_id === clientId && x.source === source);
+  const coversAll = (x?: Sync) => Boolean(x?.range_start && x.range_end && x.range_start <= start && x.range_end >= end);
+  const metaSync = sync("meta"), ghlSync = sync("ghl");
+  const metaKnown = Boolean(client?.meta_ad_account_id) && coversAll(metaSync);
+  const ghlKnown = Boolean(client?.ghl_location_id) && coversAll(ghlSync);
 
   const lines: string[] = [];
   lines.push(`*${kind === "week" ? "Weekupdate" : "Maandupdate"} ${client?.name ?? ""}* (${d(start)} t/m ${d(end)})`, "");
   lines.push("📊 *Resultaten*");
   if (!client?.meta_ad_account_id) {
     lines.push("• [Resultaten aanvullen: geen Meta-account gekoppeld in FITLY OS]");
+  } else if (!metaKnown) {
+    lines.push(`• [Resultaten aanvullen: Meta-cijfers in FITLY OS lopen t/m ${metaSync?.range_end ? d(metaSync.range_end) : "onbekend"}]`);
   } else {
     lines.push(`• Advertentiebudget besteed: ${euro(spend)}`);
-    lines.push(`• Nieuwe aanmeldingen: ${leads}${leads > 0 && spend > 0 ? ` (${euro(spend / leads)} per aanmelding)` : ""}`);
-    if (hasGhl) {
+    lines.push(`• Nieuwe aanmeldingen via de advertenties: ${metaLeads}${metaLeads > 0 ? ` (${euro(spend / metaLeads)} per aanmelding)` : ""}`);
+  }
+  if (client?.ghl_location_id) {
+    if (!ghlKnown) {
+      lines.push(`• [Intakes en klanten aanvullen: GHL-gegevens in FITLY OS lopen t/m ${ghlSync?.range_end ? d(ghlSync.range_end) : "onbekend"}]`);
+    } else {
+      if (!metaKnown) lines.push(`• Nieuwe aanmeldingen: ${ghlLeads}`);
       lines.push(`• Intakes ingepland: ${intakes}`);
       if (shows) lines.push(`• Intakes langs geweest: ${shows}`);
       lines.push(`• Nieuwe klanten uit deze aanmeldingen: ${clients}${clients ? "" : " (aanmeldingen van deze periode lopen nog in het salestraject)"}`);

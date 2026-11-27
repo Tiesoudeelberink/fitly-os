@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { STATUS_LABEL, STATUS_TONE, formatDate } from "@/lib/clients";
 import { addDays, parsePeriod, periodQuery, todayAmsterdam } from "@/lib/period";
 import { adviseAd, DECISION_LABEL, type Decision } from "@/lib/advice";
-import { getAdStats, getCommandCenter, getFunnelRows, kpis } from "@/lib/performance";
+import { getAdStats, getCommandCenter, getFunnelRows, kpis, syncLabel } from "@/lib/performance";
 import { cn, formatCount, formatEuro, formatPct } from "@/lib/utils";
 
 const LOG_LABEL: Record<string, string> = {
@@ -35,10 +35,10 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   const lifetime = { key: "lifetime" as const, label: "Lifetime", since: null, until: today };
   const [[summary], stats, funnel, lifeStats, lifeFunnel, { data: ads }, { data: daily }, { data: log }] = await Promise.all([
     getCommandCenter(period, client.id),
-    getAdStats(period),
-    getFunnelRows(period),
-    getAdStats(lifetime),
-    getFunnelRows(lifetime),
+    getAdStats(period, client.id),
+    getFunnelRows(period, client.id),
+    getAdStats(lifetime, client.id),
+    getFunnelRows(lifetime, client.id),
     supabase.from("ads").select("id, meta_ad_id, name, status, campaign_name, headline, started_on").eq("client_id", client.id).order("name"),
     supabase.rpc("client_daily_stats", { p_client: client.id, p_since: period.since ?? "2026-08-01", p_until: period.until }),
     supabase
@@ -52,6 +52,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   const s = summary;
   const k = kpis(s.meta, s.ghl);
   const hasGhl = s.ghl !== null;
+  const hasMeta = s.meta !== null;
   const pq = periodQuery(period);
 
   // Per ad: numbers in the chosen period, advice on everything known about the ad.
@@ -61,7 +62,8 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   const lifeFunnelOf = new Map(lifeFunnel.filter((r) => r.client_id === client.id).map((r) => [r.meta_ad_id, r]));
   const lifeSpend = [...lifeOf.values()].reduce((t, r) => t + n(r.spend), 0);
   const lifeMetaLeads = [...lifeOf.values()].reduce((t, r) => t + n(r.meta_leads), 0);
-  const lifeClients = [...lifeFunnelOf.values()].reduce((t, r) => t + n(r.clients), 0);
+  // Benchmark on attributed clients only (with a Meta ad ID), the same base as an ad's own cost per client.
+  const lifeClients = [...lifeFunnelOf.entries()].filter(([id]) => id !== null).reduce((t, [, r]) => t + n(r.clients), 0);
   const account = {
     costPerClient: hasGhl && lifeClients > 0 ? lifeSpend / lifeClients : null,
     cpl: lifeMetaLeads > 0 ? lifeSpend / lifeMetaLeads : null,
@@ -89,6 +91,11 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   const activeRows = adRows.filter((r) => r.active).sort((x, y) => n(y.st?.spend) - n(x.st?.spend));
   const offRows = adRows.filter((r) => !r.active).sort((x, y) => n(y.st?.spend) - n(x.st?.spend));
   const unattributed = funnelOf.get(null);
+  // Leads with an ad ID that is not (yet) among this client's ads: shown separately, never dropped.
+  const knownAdIds = new Set((ads ?? []).map((a) => a.meta_ad_id));
+  const unmatched = funnel.filter((r) => r.meta_ad_id !== null && !knownAdIds.has(r.meta_ad_id));
+  const unmatchedLeads = unmatched.reduce((t, r) => t + n(r.leads), 0);
+  const unmatchedClients = unmatched.reduce((t, r) => t + n(r.clients), 0);
   const adName = new Map((ads ?? []).map((a) => [a.id, a.name]));
 
   const days: { date: string; spend: number; leads: number }[] = [];
@@ -117,15 +124,15 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
       </div>
       <div className="mb-4"><PeriodFilter period={period} base={`/command-center/${slug}`} /></div>
       <p className="mb-4 text-xs text-muted-foreground">
-        Bron: Meta Ads{s.metaSyncedAt ? ` (${s.metaSyncKind === "handmatige_import" ? "eenmalig opgehaald" : "sync"} ${new Date(s.metaSyncedAt).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "short", timeStyle: "short" })})` : " (nog niet opgehaald)"}
-        {hasGhl ? " en GoHighLevel, gekoppeld via Meta-ad-ID." : ". Geen GHL gekoppeld: klanten en kosten per klant zijn onbekend."} Periode: {period.label}.
+        Bron: Meta Ads ({syncLabel(s.metaSync)})
+        {s.client.ghl_location_id ? `; GoHighLevel (${syncLabel(s.ghlSync)}), gekoppeld via Meta-ad-ID.` : ". Geen GHL gekoppeld: klanten en kosten per klant zijn onbekend."} Periode: {period.label}.
       </p>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
-        <KpiTile label="Ad spend" value={formatEuro(s.client.meta_ad_account_id ? k.spend ?? 0 : null)} caption={`CPM ${formatEuro(k.cpm)} · CTR ${formatPct(k.ctr)} · freq. ${k.frequency?.toFixed(2) ?? "N/B"}`} />
-        <KpiTile label="Meta-leads" value={formatCount(s.client.meta_ad_account_id ? s.meta?.metaLeads ?? 0 : null)} caption={`CPL ${formatEuro(k.cpl)}`} />
+        <KpiTile label="Ad spend" value={formatEuro(k.spend)} caption={`CPM ${formatEuro(k.cpm)} · CTR ${formatPct(k.ctr)} · freq. ${k.frequency?.toFixed(2) ?? "N/B"}`} />
+        <KpiTile label="Meta-leads" value={formatCount(s.meta?.metaLeads ?? null)} caption={`CPL ${formatEuro(k.cpl)}`} />
         <KpiTile label="Nieuwe klanten" value={hasGhl ? formatCount(s.ghl!.clients) : "N/B"} caption={hasGhl ? `${s.ghl!.leads} leads · ${s.ghl!.intakes} intakes · ${s.ghl!.shows} shows` : "geen GHL-data"} />
-        <KpiTile label="Kosten per klant" value={hasGhl ? (s.ghl!.clients ? formatEuro(k.costPerClient) : "geen klant") : "N/B"} caption={hasGhl ? `dealwaarde ${formatEuro(s.ghl!.dealValue)}` : undefined} />
+        <KpiTile label="Kosten per klant" value={hasGhl && hasMeta ? (s.ghl!.clients ? formatEuro(k.costPerClient) : "geen klant") : "N/B"} caption={hasGhl ? `dealwaarde ${s.ghl!.clients ? formatEuro(s.ghl!.dealValue) : "–"}${s.ghl!.clientsWithoutValue ? ` (${s.ghl!.clientsWithoutValue} zonder waarde)` : ""}` : undefined} />
         <KpiTile
           label="Salestraject"
           value={hasGhl ? `${s.ghl!.openLeads} open` : "N/B"}
@@ -169,6 +176,11 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         {hasGhl && unattributed ? (
           <p className="mt-3 text-xs text-muted-foreground">
             Plus {unattributed.leads} GHL-leads zonder Meta-ad-ID ({unattributed.clients} klanten) in deze periode: niet toe te wijzen aan een advertentie.
+          </p>
+        ) : null}
+        {hasGhl && unmatchedLeads ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            En {unmatchedLeads} GHL-leads ({unmatchedClients} klanten) met een Meta-ad-ID dat (nog) niet bij de advertenties van deze klant staat.
           </p>
         ) : null}
       </Panel>
@@ -223,7 +235,7 @@ function DecisionBadge({ d }: { d: Decision }) {
 type AdRow = {
   a: { id: string; name: string; campaign_name: string | null; headline: string | null; started_on: string | null; meta_ad_id: string };
   st?: { spend: number | null; impressions: number | null; clicks: number | null; meta_leads: number | null; freq_avg: number | null };
-  fu?: { leads: number; intakes: number; clients: number; deal_value: number; open_leads: number };
+  fu?: { leads: number; intakes: number; clients: number; deal_value: number | null; open_leads: number };
   advice: { decision: Decision; reasons: string[] } | null;
 };
 
@@ -260,7 +272,7 @@ function AdTable({ rows, hasGhl, showAdvice }: { rows: AdRow[]; hasGhl: boolean;
                 <N>{hasGhl ? formatCount(n(fu?.intakes)) : "N/B"}</N>
                 <N strong>{hasGhl ? formatCount(clients) : "N/B"}</N>
                 <N strong>{hasGhl ? (clients ? formatEuro(spend / clients) : "–") : "N/B"}</N>
-                <N>{hasGhl ? formatEuro(n(fu?.deal_value)) : "N/B"}</N>
+                <N>{hasGhl ? (clients ? formatEuro(fu?.deal_value ?? null) : "–") : "N/B"}</N>
                 <N>{hasGhl ? formatCount(n(fu?.open_leads)) : "N/B"}</N>
                 {showAdvice ? (
                   <td className="w-72 px-5 py-3">

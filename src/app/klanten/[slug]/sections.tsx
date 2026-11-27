@@ -84,7 +84,7 @@ export async function RoadmapSection({ clientId, slug, canWrite }: { clientId: s
   );
 }
 
-export async function ChecklistSection({ clientId, slug, canWrite, today }: { clientId: string; slug: string; canWrite: boolean; today: string }) {
+export async function ChecklistSection({ clientId, slug, canWrite, today, viewerId, isManager }: { clientId: string; slug: string; canWrite: boolean; today: string; viewerId: string; isManager: boolean }) {
   const supabase = await createClient();
   const [{ data: items }, tasks] = await Promise.all([
     supabase.from("checklist_items").select("id, kind, position, title, done, done_at").eq("client_id", clientId).order("position"),
@@ -129,7 +129,7 @@ export async function ChecklistSection({ clientId, slug, canWrite, today }: { cl
         );
       })}
       <Panel title="Open taken voor deze klant">
-        {tasks.length ? <TaskList tasks={tasks} today={today} showClient={false} /> : <EmptyState title="Geen open taken" reason="Taken voeg je toe op de pagina Taken." />}
+        {tasks.length ? <TaskList tasks={tasks} today={today} showClient={false} viewerId={viewerId} isManager={isManager} /> : <EmptyState title="Geen open taken" reason="Taken voeg je toe op de pagina Taken." />}
       </Panel>
     </div>
   );

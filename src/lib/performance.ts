@@ -1,21 +1,40 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { CLIENT_SELECT, currentContract, type ClientRow, type Contract } from "@/lib/clients";
+import { CLIENT_SELECT, currentContract, formatDate as fmt, type ClientRow, type Contract } from "@/lib/clients";
 import { addDays, daysBetween, todayAmsterdam, type Period } from "@/lib/period";
 
-type AdStatRow = {
+/**
+ * Command Center data. All totals are summed in the database (per client or per ad), never from
+ * raw rows in the app, so the API row limit can't silently cut them off.
+ */
+
+export type AdStatRow = {
   ad_id: string; client_id: string; spend: number | null; impressions: number | null; clicks: number | null;
-  meta_leads: number | null; freq_avg: number | null; days: number; first_date: string; last_date: string;
-  last_spend_date: string | null; synced_at: string | null; has_live: boolean;
+  meta_leads: number | null; freq_avg: number | null; freq_impressions: number | null; days: number;
+  first_date: string; last_date: string; last_spend_date: string | null; synced_at: string | null; has_live: boolean;
 };
-type FunnelRow = {
+export type FunnelRow = {
   client_id: string; meta_ad_id: string | null; leads: number; intakes: number; shows: number; no_shows: number;
-  clients: number; deal_value: number; open_leads: number; median_days_to_client: number | null; synced_at: string | null;
+  clients: number; deal_value: number | null; clients_without_value: number; open_leads: number;
+  median_days_to_client: number | null; synced_at: string | null;
 };
+type MetaSummaryRow = {
+  client_id: string; spend: number | null; impressions: number | null; clicks: number | null; meta_leads: number | null;
+  freq_weighted: number | null; freq_impressions: number | null; last_spend_date: string | null; high_freq_ads: number;
+};
+type LeadSummaryRow = {
+  client_id: string; leads: number; attributed_leads: number; intakes: number; shows: number; no_shows: number;
+  clients: number; attributed_clients: number; deal_value: number | null; clients_without_value: number;
+  open_leads: number; median_days_to_client: number | null;
+};
+export type SyncRow = { client_id: string; source: "meta" | "ghl"; kind: string; finished_at: string; range_start: string | null; range_end: string | null };
 
 export type Ghl = {
-  leads: number; intakes: number; shows: number; noShows: number; clients: number; dealValue: number;
-  openLeads: number; medianDaysToClient: number | null; withAdId: number;
+  leads: number; intakes: number; shows: number; noShows: number; clients: number;
+  /** Sum of known deal values; null when no client has a known value. */
+  dealValue: number | null;
+  clientsWithoutValue: number; openLeads: number; medianDaysToClient: number | null;
+  withAdId: number; attributedClients: number;
 };
 
 export type MetaTotals = {
@@ -27,11 +46,13 @@ export type Alert = { level: "hoog" | "middel" | "info"; text: string };
 export type ClientSummary = {
   client: ClientRow;
   contract: Contract | null;
-  meta: MetaTotals | null; // null = no Meta data at all in this period
-  ghl: Ghl | null; // null = client has no GHL data
+  /** null = unknown: no Meta account, or no successful Meta sync/import covering this period. */
+  meta: MetaTotals | null;
+  /** null = unknown: no GHL, or no successful GHL sync/import covering this period. */
+  ghl: Ghl | null;
   lastSpendDate: string | null;
-  metaSyncedAt: string | null;
-  metaSyncKind: string | null;
+  metaSync: SyncRow | null;
+  ghlSync: SyncRow | null;
   activeAds: number;
   alerts: Alert[];
 };
@@ -41,35 +62,22 @@ const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 export function emptyMeta(): MetaTotals {
   return { spend: 0, impressions: 0, clicks: 0, metaLeads: 0, freqWeighted: 0, freqImpressions: 0 };
 }
-export function addMeta(t: MetaTotals, r: AdStatRow) {
-  t.spend += n(r.spend);
-  t.impressions += n(r.impressions);
-  t.clicks += n(r.clicks);
-  t.metaLeads += n(r.meta_leads);
-  if (r.freq_avg !== null) {
-    t.freqWeighted += Number(r.freq_avg) * n(r.impressions);
-    t.freqImpressions += n(r.impressions);
-  }
-}
 export function emptyGhl(): Ghl {
-  return { leads: 0, intakes: 0, shows: 0, noShows: 0, clients: 0, dealValue: 0, openLeads: 0, medianDaysToClient: null, withAdId: 0 };
+  return { leads: 0, intakes: 0, shows: 0, noShows: 0, clients: 0, dealValue: null, clientsWithoutValue: 0, openLeads: 0, medianDaysToClient: null, withAdId: 0, attributedClients: 0 };
 }
-function addGhl(g: Ghl, r: FunnelRow) {
-  g.leads += n(r.leads);
-  g.intakes += n(r.intakes);
-  g.shows += n(r.shows);
-  g.noShows += n(r.no_shows);
-  g.clients += n(r.clients);
-  g.dealValue += n(r.deal_value);
-  g.openLeads += n(r.open_leads);
-  if (r.meta_ad_id) g.withAdId += n(r.leads);
+/** Adds b into a (totals over several clients). */
+export function addGhl(a: Ghl, b: Ghl) {
+  for (const k of ["leads", "intakes", "shows", "noShows", "clients", "clientsWithoutValue", "openLeads", "withAdId", "attributedClients"] as const) a[k] += b[k];
+  if (b.dealValue !== null) a.dealValue = (a.dealValue ?? 0) + b.dealValue;
+}
+export function addMetaTotals(a: MetaTotals, b: MetaTotals) {
+  for (const k of ["spend", "impressions", "clicks", "metaLeads", "freqWeighted", "freqImpressions"] as const) a[k] += b[k];
 }
 
 /** Derived KPIs; null when the base is unknown or zero. */
 export function kpis(meta: MetaTotals | null, ghl: Ghl | null) {
-  const spend = meta ? meta.spend : null;
   return {
-    spend,
+    spend: meta ? meta.spend : null,
     cpl: meta && meta.metaLeads > 0 ? meta.spend / meta.metaLeads : null,
     cpm: meta && meta.impressions > 0 ? (meta.spend / meta.impressions) * 1000 : null,
     ctr: meta && meta.impressions > 0 ? meta.clicks / meta.impressions : null,
@@ -83,14 +91,46 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T[]>
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(name, args);
   if (error) throw new Error(`${name}: ${error.message}`);
-  return (data ?? []) as T[];
+  const rows = (data ?? []) as T[];
+  // These RPCs return one row per ad or per client; the API caps a response at 1000 rows.
+  if (rows.length >= 1000) throw new Error(`${name}: 1000 rijen of meer, totalen zouden onvolledig zijn`);
+  return rows;
 }
 
-export async function getAdStats(period: Period) {
-  return rpc<AdStatRow>("ad_period_stats", { p_since: period.since, p_until: period.until });
+export async function getAdStats(period: Pick<Period, "since" | "until">, clientId?: string) {
+  return rpc<AdStatRow>("ad_period_stats", { p_since: period.since, p_until: period.until, p_client: clientId ?? null });
 }
-export async function getFunnelRows(period: Period) {
-  return rpc<FunnelRow>("lead_period_funnel", { p_since: period.since, p_until: period.until });
+export async function getFunnelRows(period: Pick<Period, "since" | "until">, clientId?: string) {
+  return rpc<FunnelRow>("lead_period_funnel", { p_since: period.since, p_until: period.until, p_client: clientId ?? null });
+}
+export async function getLatestSyncs() {
+  return rpc<SyncRow>("latest_sync_runs", {});
+}
+
+function toMeta(r: MetaSummaryRow | undefined): MetaTotals {
+  if (!r) return emptyMeta();
+  return {
+    spend: n(r.spend), impressions: n(r.impressions), clicks: n(r.clicks), metaLeads: n(r.meta_leads),
+    freqWeighted: n(r.freq_weighted), freqImpressions: n(r.freq_impressions),
+  };
+}
+function toGhl(r: LeadSummaryRow | undefined): Ghl {
+  if (!r) return emptyGhl();
+  return {
+    leads: n(r.leads), intakes: n(r.intakes), shows: n(r.shows), noShows: n(r.no_shows), clients: n(r.clients),
+    dealValue: r.deal_value === null ? null : Number(r.deal_value), clientsWithoutValue: n(r.clients_without_value),
+    openLeads: n(r.open_leads), medianDaysToClient: r.median_days_to_client === null ? null : Number(r.median_days_to_client),
+    withAdId: n(r.attributed_leads), attributedClients: n(r.attributed_clients),
+  };
+}
+
+/**
+ * Data is known for a period when a successful sync or import reached into it. Otherwise the
+ * numbers are unknown (N/B), not zero.
+ */
+export function covers(sync: SyncRow | null | undefined, period: Pick<Period, "since" | "until">): boolean {
+  if (!sync?.range_end) return false;
+  return period.since === null || sync.range_end >= period.since;
 }
 
 /** Everything the Command Center overview needs, per client. */
@@ -101,63 +141,46 @@ export async function getCommandCenter(period: Period, onlyClientId?: string): P
   const last30 = { since: addDays(today, -29), until: today };
   let clientsQuery = supabase.from("clients").select(CLIENT_SELECT).order("name");
   if (onlyClientId) clientsQuery = clientsQuery.eq("id", onlyClientId);
-  const [{ data: clients }, stats, funnel, lifetime, stats7, stats30, funnel30, { data: syncs }, { data: ads }, contractSpend] =
-    await Promise.all([
-      clientsQuery,
-      getAdStats(period),
-      getFunnelRows(period),
-      rpc<AdStatRow>("ad_period_stats", { p_since: null, p_until: today }),
-      rpc<AdStatRow>("ad_period_stats", { p_since: last7.since, p_until: last7.until }),
-      rpc<AdStatRow>("ad_period_stats", { p_since: last30.since, p_until: last30.until }),
-      rpc<FunnelRow>("lead_period_funnel", { p_since: last30.since, p_until: last30.until }),
-      supabase.from("sync_runs").select("client_id, source, kind, status, finished_at, range_end").eq("status", "ok").order("finished_at", { ascending: false }),
-      supabase.from("ads").select("client_id, status"),
-      rpc<{ contract_id: string; client_id: string; spend: number }>("contract_spend", {}),
-    ]);
-
-  const by = <T extends { client_id: string }>(rows: T[]) => {
-    const m = new Map<string, T[]>();
-    for (const r of rows) m.set(r.client_id, [...(m.get(r.client_id) ?? []), r]);
-    return m;
-  };
-  const statsBy = by(stats), funnelBy = by(funnel), lifeBy = by(lifetime), s7By = by(stats7), s30By = by(stats30), f30By = by(funnel30);
+  const [{ data: clients, error }, meta, leads, life, meta7, meta30, leads30, syncs, activeAds, contracts] = await Promise.all([
+    clientsQuery,
+    rpc<MetaSummaryRow>("client_meta_summary", { p_since: period.since, p_until: period.until }),
+    rpc<LeadSummaryRow>("client_lead_summary", { p_since: period.since, p_until: period.until }),
+    rpc<MetaSummaryRow>("client_meta_summary", { p_since: null, p_until: today }),
+    rpc<MetaSummaryRow>("client_meta_summary", { p_since: last7.since, p_until: last7.until }),
+    rpc<MetaSummaryRow>("client_meta_summary", { p_since: last30.since, p_until: last30.until }),
+    rpc<LeadSummaryRow>("client_lead_summary", { p_since: last30.since, p_until: last30.until }),
+    getLatestSyncs(),
+    rpc<{ client_id: string; active_ads: number }>("client_active_ads", {}),
+    rpc<{ contract_id: string; client_id: string; spend: number | null }>("contract_results", {}),
+  ]);
+  if (error) throw new Error(error.message);
+  const byClient = <T extends { client_id: string }>(rows: T[]) => new Map(rows.map((r) => [r.client_id, r]));
+  const metaOf = byClient(meta), leadOf = byClient(leads), lifeOf = byClient(life), m7 = byClient(meta7), m30 = byClient(meta30), l30 = byClient(leads30);
+  const activeOf = byClient(activeAds);
 
   return ((clients ?? []) as unknown as ClientRow[]).map((client) => {
-    const contract = currentContract(client.contracts);
-    const rows = statsBy.get(client.id) ?? [];
-    let meta: MetaTotals | null = null;
-    if (rows.length) {
-      meta = emptyMeta();
-      rows.forEach((r) => addMeta(meta!, r));
-    }
-    const hasGhl = Boolean(client.ghl_location_id);
-    let ghl: Ghl | null = null;
-    if (hasGhl) {
-      ghl = emptyGhl();
-      const fr = funnelBy.get(client.id) ?? [];
-      fr.forEach((r) => addGhl(ghl!, r));
-      // Median over the whole client: weighted by clients per row (approximation across ads).
-      const withMedian = fr.filter((r) => r.median_days_to_client !== null && n(r.clients) > 0);
-      const totalClients = withMedian.reduce((t, r) => t + n(r.clients), 0);
-      ghl.medianDaysToClient = totalClients
-        ? withMedian.reduce((t, r) => t + Number(r.median_days_to_client) * n(r.clients), 0) / totalClients
-        : null;
-    }
-    const life = lifeBy.get(client.id) ?? [];
-    const lastSpendDate = life.reduce<string | null>((m, r) => (r.last_spend_date && (!m || r.last_spend_date > m) ? r.last_spend_date : m), null);
-    const metaSync = (syncs ?? []).find((s) => s.client_id === client.id && s.source === "meta");
-    const activeAds = (ads ?? []).filter((a) => a.client_id === client.id && a.status === "Actief").length;
+    const contract = currentContract(client.contracts, today);
+    const metaSync = syncs.find((s) => s.client_id === client.id && s.source === "meta") ?? null;
+    const ghlSync = syncs.find((s) => s.client_id === client.id && s.source === "ghl") ?? null;
+    const metaKnown = Boolean(client.meta_ad_account_id) && covers(metaSync, period);
+    const ghlKnown = Boolean(client.ghl_location_id) && covers(ghlSync, period);
+    const m = metaKnown ? toMeta(metaOf.get(client.id)) : null;
+    const g = ghlKnown ? toGhl(leadOf.get(client.id)) : null;
+    const lastSpendDate = lifeOf.get(client.id)?.last_spend_date ?? null;
+    const active = client.status === "actief";
+    const metaFresh = Boolean(metaSync?.range_end && daysBetween(metaSync.range_end, today) <= 1);
+    const activeCount = n(activeOf.get(client.id)?.active_ads);
 
     const alerts: Alert[] = [];
-    const active = client.status === "actief";
-    const noSpendSince = active && client.meta_ad_account_id && lastSpendDate && daysBetween(lastSpendDate, today) > 2 ? lastSpendDate : null;
+    // Spend-based signals only with current Meta data: old data must not look like "no spend".
+    const noSpendSince = active && metaFresh && lastSpendDate && daysBetween(lastSpendDate, today) > 2 ? lastSpendDate : null;
+    const neverSpent = active && metaFresh && !lastSpendDate;
     const contractEnded = active && contract?.end_date && contract.end_date < today ? contract.end_date : null;
-    const spendingNow = Boolean(client.meta_ad_account_id && lastSpendDate && !noSpendSince);
-    const neverSpent = Boolean(client.meta_ad_account_id && !lastSpendDate);
+    const spendingNow = metaFresh && Boolean(lastSpendDate) && !noSpendSince;
     if (contractEnded && (noSpendSince || neverSpent)) {
-      alerts.push({ level: "hoog", text: `Waarschijnlijk gestopt: geen advertentiekosten ${noSpendSince ? `sinds ${fmt(noSpendSince)}` : "sinds 1-8-2026"} en het contract liep af op ${fmt(contractEnded)}. Pas de status aan of leg de verlenging vast.` });
+      alerts.push({ level: "hoog", text: `Waarschijnlijk gestopt: geen advertentiekosten ${noSpendSince ? `sinds ${fmt(noSpendSince)}` : `sinds ${fmt(metaSync?.range_start ?? null)}`} en het contract liep af op ${fmt(contractEnded)}. Pas de status aan of leg de verlenging vast.` });
     } else if (contractEnded && spendingNow) {
-      alerts.push({ level: "hoog", text: `Contract liep af op ${fmt(contractEnded)} maar de advertenties lopen door. Leg de verlenging vast.` });
+      alerts.push({ level: "hoog", text: `Contract liep af op ${fmt(contractEnded)} maar de advertenties lopen door. Leg het nieuwe contract of de verlenging vast.` });
     } else if (contractEnded) {
       alerts.push({ level: "hoog", text: `Contract liep af op ${fmt(contractEnded)}. Leg de verlenging vast of zet de klant op gestopt.` });
     } else if (noSpendSince) {
@@ -165,15 +188,12 @@ export async function getCommandCenter(period: Period, onlyClientId?: string): P
     } else if (contract?.end_date && contract.end_date >= today && daysBetween(today, contract.end_date) <= 21) {
       alerts.push({ level: "middel", text: `Contract loopt af op ${fmt(contract.end_date)} (over ${daysBetween(today, contract.end_date)} dagen). Plan het verlengingsgesprek.` });
     }
-    if (active && neverSpent && !contractEnded) {
-      alerts.push({ level: "middel", text: "Geen advertentiekosten bekend sinds 1-8-2026." });
-    }
-    if (active && client.meta_ad_account_id && lastSpendDate && !noSpendSince && activeAds === 0) {
-      alerts.push({ level: "middel", text: "Geen actieve advertenties in Meta." });
-    }
-    // Budget pacing within the running contract.
-    if (contract?.ad_budget && contract.end_date && contract.start_date <= today && contract.end_date >= today) {
-      const spent = n(contractSpend.find((c) => c.contract_id === contract.id)?.spend);
+    if (neverSpent && !contractEnded) alerts.push({ level: "middel", text: `Geen advertentiekosten bekend sinds ${fmt(metaSync?.range_start ?? null)}.` });
+    if (spendingNow && activeCount === 0) alerts.push({ level: "middel", text: "Geen actieve advertenties in Meta." });
+
+    // Budget pacing within the running contract, only with current Meta data.
+    if (metaFresh && contract?.ad_budget && contract.end_date && contract.start_date <= today && contract.end_date >= today) {
+      const spent = n(contracts.find((c) => c.contract_id === contract.id)?.spend);
       const total = daysBetween(contract.start_date, contract.end_date) + 1;
       const elapsed = daysBetween(contract.start_date, today) + 1;
       const expected = (Number(contract.ad_budget) * elapsed) / total;
@@ -183,40 +203,38 @@ export async function getCommandCenter(period: Period, onlyClientId?: string): P
         if (ratio > 1.15) alerts.push({ level: "middel", text: `Overbesteding: €${Math.round(spent)} besteed, verwacht ±€${Math.round(expected)} op dag ${elapsed} van ${total}.` });
       }
     }
-    // Tracking: Meta leads vs GHL leads in the last 30 days.
-    if (hasGhl) {
-      const m30 = (s30By.get(client.id) ?? []).reduce((t, r) => t + n(r.meta_leads), 0);
-      const f30 = f30By.get(client.id) ?? [];
-      const g30 = f30.reduce((t, r) => t + n(r.leads), 0);
-      const g30ad = f30.filter((r) => r.meta_ad_id).reduce((t, r) => t + n(r.leads), 0);
-      if (m30 >= 10 && Math.abs(m30 - g30) / m30 > 0.3) {
-        alerts.push({ level: "middel", text: `Tracking: Meta telt ${m30} leads in 30 dagen, GHL ${g30}. Controleer formulier-koppeling en dubbele leads.` });
+    // Tracking: Meta leads vs GHL leads in the last 30 days, only when both are known for that window.
+    if (covers(metaSync, last30) && covers(ghlSync, last30)) {
+      const mLeads = n(m30.get(client.id)?.meta_leads);
+      const gRow = l30.get(client.id);
+      const gLeads = n(gRow?.leads), gAttr = n(gRow?.attributed_leads);
+      if (mLeads >= 10 && Math.abs(mLeads - gLeads) / mLeads > 0.3) {
+        alerts.push({ level: "middel", text: `Tracking: Meta telt ${mLeads} leads in 30 dagen, GHL ${gLeads}. Controleer formulier-koppeling en dubbele leads.` });
       }
-      if (g30 >= 10 && g30ad / g30 < 0.9) {
-        alerts.push({ level: "middel", text: `${g30 - g30ad} van ${g30} GHL-leads (30 dagen) zonder Meta-ad-ID: niet toe te wijzen aan een advertentie.` });
+      if (gLeads >= 10 && gAttr / gLeads < 0.9) {
+        alerts.push({ level: "middel", text: `${gLeads - gAttr} van ${gLeads} GHL-leads (30 dagen) zonder Meta-ad-ID: niet toe te wijzen aan een advertentie.` });
       }
     }
-    // Creative fatigue: active ads with a high average frequency in the last 7 days.
-    const tired = (s7By.get(client.id) ?? []).filter((r) => r.freq_avg !== null && Number(r.freq_avg) > 3 && n(r.spend) > 10);
-    if (tired.length) alerts.push({ level: "middel", text: `${tired.length} advertentie(s) met frequentie > 3 per dag (7 dagen): creative-moeheid.` });
-    if (!client.meta_ad_account_id) alerts.push({ level: "info", text: "Geen Meta-account gekoppeld." });
-    if (!hasGhl) alerts.push({ level: "info", text: "Geen GHL gekoppeld: geen klanten of kosten per klant." });
-    if (metaSync?.finished_at && daysBetween(metaSync.finished_at.slice(0, 10), today) > 1) {
-      alerts.push({ level: "info", text: `Meta-cijfers zijn van ${fmt(metaSync.finished_at.slice(0, 10))}; de dagelijkse sync draait nog niet.` });
-    }
+    const tired = n(m7.get(client.id)?.high_freq_ads);
+    if (metaFresh && tired) alerts.push({ level: "middel", text: `${tired} advertentie(s) met frequentie > 3 per dag (7 dagen): creative-moeheid.` });
+    if (g && g.clientsWithoutValue) alerts.push({ level: "middel", text: `${g.clientsWithoutValue} klant(en) zonder dealwaarde in GHL: dealwaarde en garantie zijn onvolledig.` });
 
-    return {
-      client, contract, meta, ghl, lastSpendDate,
-      metaSyncedAt: metaSync?.finished_at ?? null,
-      metaSyncKind: metaSync?.kind ?? null,
-      activeAds, alerts,
-    };
+    if (!client.meta_ad_account_id) alerts.push({ level: "info", text: "Geen Meta-account gekoppeld." });
+    else if (!metaSync) alerts.push({ level: "info", text: "Meta is gekoppeld maar nog nooit gesynchroniseerd: cijfers onbekend." });
+    else if (!metaFresh) alerts.push({ level: "info", text: `Meta-cijfers lopen t/m ${fmt(metaSync.range_end)}; de dagelijkse sync draait nog niet.` });
+    if (!client.ghl_location_id) alerts.push({ level: "info", text: "Geen GHL gekoppeld: geen klanten of kosten per klant." });
+    else if (!ghlSync) alerts.push({ level: "info", text: "GHL is gekoppeld maar nog nooit gesynchroniseerd: leads onbekend." });
+    else if (daysBetween(ghlSync.range_end ?? today, today) > 1) alerts.push({ level: "info", text: `GHL-leads lopen t/m ${fmt(ghlSync.range_end)}; de dagelijkse sync draait nog niet.` });
+
+    return { client, contract, meta: m, ghl: g, lastSpendDate, metaSync, ghlSync, activeAds: activeCount, alerts };
   });
 }
 
-function fmt(d: string) {
-  const [y, m, day] = d.split("-");
-  return `${Number(day)}-${Number(m)}-${y}`;
+/** Human-readable source line for a sync. */
+export function syncLabel(sync: SyncRow | null): string {
+  if (!sync) return "nog niet opgehaald";
+  const when = new Date(sync.finished_at).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "short", timeStyle: "short" });
+  return `${sync.kind === "handmatige_import" ? "eenmalig opgehaald" : "gesynchroniseerd"} ${when}, data t/m ${fmt(sync.range_end)}`;
 }
 
 export const ALERT_ORDER = { hoog: 0, middel: 1, info: 2 } as const;

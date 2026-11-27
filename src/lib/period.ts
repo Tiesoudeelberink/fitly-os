@@ -22,6 +22,11 @@ export function todayAmsterdam(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(now);
 }
 
+/** Calendar date (YYYY-MM-DD) in Amsterdam for an ISO timestamp, e.g. a GHL createdAt in UTC. */
+export function amsterdamDate(iso: string): string {
+  return todayAmsterdam(new Date(iso));
+}
+
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

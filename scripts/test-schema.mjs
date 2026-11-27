@@ -79,7 +79,22 @@ check("media buyer ziet eigen en algemene taken, niet die van andere klanten", (
 let salesLog = false;
 try { await asUser(S, `insert into activity_log (client_id, kind, title) values ('${BAL}','activiteit','x') returning id`).then(r => { salesLog = r.length > 0; }); } catch { salesLog = false; }
 check("sales kan het logboek niet aanvullen", !salesLog);
-check("media buyer kan logboek aanvullen bij eigen klant", (await asUser(B, `insert into activity_log (client_id, kind, title) values ('${BAL}','activiteit','Hooks getest') returning id`)).length === 1);
+check("media buyer kan logboek aanvullen bij eigen klant (eigen naam)", (await asUser(B, `insert into activity_log (client_id, kind, title, created_by) values ('${BAL}','activiteit','Hooks getest','${B}') returning id`)).length === 1);
+let forged = false;
+try { await asUser(B, `insert into activity_log (client_id, kind, title, created_by) values ('${BAL}','activiteit','x','${M}') returning id`).then(r => { forged = r.length > 0; }); } catch { forged = false; }
+check("logregel op naam van een ander geweigerd", !forged);
+const changed = await asUser(B, `update activity_log set title='weg' where client_id='${BAL}' returning id`).catch(() => []);
+check("media buyer kan logboek niet achteraf wijzigen", changed.length === 0);
+const removed = await asUser(B, `delete from activity_log where client_id='${BAL}' returning id`).catch(() => []);
+check("media buyer kan logboek niet verwijderen", removed.length === 0);
+await db.exec(`insert into ads (client_id, meta_ad_id, name) values ('${SAM}','adS','Ad Samson')`);
+const adS = (await db.query(`select id from ads where meta_ad_id='adS'`)).rows[0].id;
+check("logregel met advertentie van andere klant geweigerd", await throws(`insert into activity_log (client_id, ad_id, kind, title) values ('${BAL}','${adS}','beslissing','x')`));
+const salesDel = await asUser(S, `delete from tasks where title='Algemene taak' returning id`).catch(() => []);
+check("sales kan andermans taak niet verwijderen", salesDel.length === 0);
+await db.exec(`insert into leads (client_id, ghl_opportunity_id, lead_date, stage, deal, deal_value, client_date) values ('${BAL}','oppK','2026-11-02','klant','gewonnen',null,'2026-11-10')`);
+const fs = (await db.query(`select clients, deal_value, clients_without_value from client_lead_summary('2026-11-01','2026-11-30') where client_id='${BAL}'`)).rows[0];
+check("klant zonder dealwaarde telt als onbekend, niet als €0", Number(fs.clients) === 1 && fs.deal_value === null && Number(fs.clients_without_value) === 1);
 let buyerOther = false;
 try { await asUser(B, `insert into client_updates (client_id, kind, period_start, period_end, body) values ('${SAM}','week','2026-11-16','2026-11-22','tekst') returning id`).then(r => { buyerOther = r.length > 0; }); } catch { buyerOther = false; }
 check("media buyer kan geen update schrijven voor andermans klant", !buyerOther);

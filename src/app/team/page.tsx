@@ -5,8 +5,9 @@ import { Field, Input, Select, Textarea } from "@/components/form";
 import { addEvaluationAction, inviteAction } from "@/app/ops-actions";
 import { requireViewer, ROLE_LABEL, type Role } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { formatDate } from "@/lib/clients";
-import { addDays, todayAmsterdam } from "@/lib/period";
+import { addDays, amsterdamDate, todayAmsterdam } from "@/lib/period";
 
 export default async function TeamPage() {
   const viewer = await requireViewer();
@@ -18,8 +19,10 @@ export default async function TeamPage() {
     supabase.from("profiles").select("user_id, full_name, email, role").order("full_name"),
     supabase.from("invites").select("email, full_name, role, created_at").order("created_at", { ascending: false }),
     supabase.from("client_assignments").select("profile_id, clients(name, status)"),
-    supabase.from("activity_log").select("created_by, kind").gte("happened_on", since),
-    supabase.from("tasks").select("assignee, status, due_date, done_at"),
+    fetchAll<{ created_by: string | null; kind: string }>((from, to) =>
+      supabase.from("activity_log").select("created_by, kind").gte("happened_on", since).order("id").range(from, to)).then((data) => ({ data })),
+    fetchAll<{ assignee: string | null; status: string; due_date: string | null; done_at: string | null }>((from, to) =>
+      supabase.from("tasks").select("assignee, status, due_date, done_at").order("id").range(from, to)).then((data) => ({ data })),
     supabase.from("employee_evaluations").select("id, profile_id, period_start, period_end, score, strengths, improvements, agreements, created_at").order("period_end", { ascending: false }),
   ]);
   const members = profiles ?? [];
@@ -46,7 +49,7 @@ export default async function TeamPage() {
               const own = (assignments ?? []).filter((a) => a.profile_id === m.user_id).map((a) => a.clients as unknown as { name: string; status: string } | null).filter((c) => c && c.status !== "gestopt");
               const logs = (log ?? []).filter((l) => l.created_by === m.user_id).length;
               const myTasks = (tasks ?? []).filter((t) => t.assignee === m.user_id);
-              const doneRecent = myTasks.filter((t) => t.status === "klaar" && t.done_at && t.done_at.slice(0, 10) >= since).length;
+              const doneRecent = myTasks.filter((t) => t.status === "klaar" && t.done_at && amsterdamDate(t.done_at) >= since).length;
               const open = myTasks.filter((t) => t.status === "open");
               const late = open.filter((t) => t.due_date && t.due_date < today).length;
               return (
@@ -86,7 +89,7 @@ export default async function TeamPage() {
             </div>
           ) : null}
         </Panel>
-        <Panel title="Evaluatie vastleggen" description="Alleen managers zien evaluaties; een teamlid ziet alleen de eigen evaluaties.">
+        <Panel title="Evaluatie vastleggen" description="Alleen managers zien en schrijven evaluaties.">
           <ActionForm action={addEvaluationAction} submit="Evaluatie opslaan">
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Teamlid" htmlFor="profile_id">

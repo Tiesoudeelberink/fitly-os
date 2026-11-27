@@ -69,7 +69,7 @@ export default async function TodayPage() {
             {alerts.length > 10 ? <Link href="/command-center" className="mt-3 inline-block text-sm underline-offset-4 hover:underline">Alle {alerts.length} signalen in het Command Center</Link> : null}
           </Panel>
           <Panel title="Mijn taken" description="Te laat, vandaag en de komende 3 dagen.">
-            {dueTasks.length ? <TaskList tasks={dueTasks} today={today} /> : <p className="text-sm text-muted-foreground">Niets op korte termijn. <Link href="/taken" className="underline">Alle taken</Link></p>}
+            {dueTasks.length ? <TaskList tasks={dueTasks} today={today} viewerId={viewer.userId} isManager={viewer.role === "manager"} /> : <p className="text-sm text-muted-foreground">Niets op korte termijn. <Link href="/taken" className="underline">Alle taken</Link></p>}
           </Panel>
         </div>
         <div className="space-y-6 lg:col-span-2">

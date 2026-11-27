@@ -5,6 +5,7 @@ import { Field, Input, Select, Textarea } from "@/components/form";
 import { addContentAction, addShootDayAction, setContentStatusAction } from "@/app/ops-actions";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { formatDate } from "@/lib/clients";
 import { addDays, todayAmsterdam } from "@/lib/period";
 import { cn, formatEuro, formatPct } from "@/lib/utils";
@@ -26,12 +27,16 @@ export default async function ContentPage({ searchParams }: PageProps<"/content"
 
   let itemsQ = supabase.from("content_items").select("id, client_id, title, format, status, drive_url, notes, shoot_day_id, updated_at").in("client_id", ids).order("updated_at", { ascending: false });
   if (!chosen) itemsQ = itemsQ.limit(100);
-  const [{ data: items }, { data: shoots }, { data: last7 }, { data: prev14 }, { data: ads }] = await Promise.all([
+  const [{ data: items }, allItems, { data: shoots }, { data: last7 }, { data: prev14 }, { data: ads }] = await Promise.all([
     itemsQ,
+    // Stock counts over all items, not just the listed ones.
+    fetchAll<{ client_id: string; status: string }>((from, to) =>
+      supabase.from("content_items").select("client_id, status").in("client_id", ids).order("id").range(from, to)),
     supabase.from("shoot_days").select("id, client_id, shoot_date, location, notes").in("client_id", ids).gte("shoot_date", addDays(today, -30)).order("shoot_date"),
     supabase.rpc("ad_period_stats", { p_since: addDays(today, -6), p_until: today }),
     supabase.rpc("ad_period_stats", { p_since: addDays(today, -20), p_until: addDays(today, -7) }),
-    supabase.from("ads").select("id, client_id, name, status").eq("status", "Actief").in("client_id", ids),
+    fetchAll<{ id: string; client_id: string; name: string; status: string }>((from, to) =>
+      supabase.from("ads").select("id, client_id, name, status").eq("status", "Actief").in("client_id", ids).order("id").range(from, to)).then((data) => ({ data })),
   ]);
   const nameOf = new Map((clients ?? []).map((c) => [c.id, c.name]));
   const prevOf = new Map(((prev14 ?? []) as Stat[]).map((s) => [s.ad_id, s]));
@@ -53,7 +58,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/content"
     .filter(Boolean) as { a: { id: string; client_id: string; name: string }; l: Stat; reasons: string[] }[];
 
   const stock = (chosen ? [chosen] : clients ?? []).map((c) => {
-    const own = (items ?? []).filter((i) => i.client_id === c.id);
+    const own = allItems.filter((i) => i.client_id === c.id);
     const counts = Object.fromEntries(STATUSES.map((s) => [s, own.filter((i) => i.status === s).length])) as Record<string, number>;
     const activeAds = (ads ?? []).filter((a) => a.client_id === c.id).length;
     const nextShoot = (shoots ?? []).find((s) => s.client_id === c.id && s.shoot_date >= today);

@@ -15,6 +15,17 @@ const optUuid = z.string().uuid().optional().or(z.literal("").transform(() => un
 const optDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined));
 const optText = z.string().trim().optional().transform((v) => (v ? v : null));
 
+
+/**
+ * For forms without a result message: a write that fails, or that row-level security silently
+ * skips (0 rows), must not look like it worked.
+ */
+async function must(op: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>, what: string) {
+  const { data, error } = await op;
+  if (error) throw new Error(`${what} mislukt: ${error.message}`);
+  if (!data || data.length === 0) throw new Error(`${what} mislukt: geen rechten of niet gevonden.`);
+}
+
 function fail(e: { message: string } | null): ActionState | null {
   return e ? { error: "Opslaan mislukt: " + e.message } : null;
 }
@@ -58,14 +69,14 @@ export async function toggleTaskAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
   const done = form.get("done") === "1";
   const supabase = await createClient();
-  await supabase.from("tasks").update({ status: done ? "klaar" : "open", done_at: done ? new Date().toISOString() : null }).eq("id", id);
+  await must(supabase.from("tasks").update({ status: done ? "klaar" : "open", done_at: done ? new Date().toISOString() : null }).eq("id", id).select("id"), "Taak bijwerken");
   refresh("/taken", "/vandaag");
 }
 
 export async function deleteTaskAction(form: FormData) {
   await requireViewer();
   const supabase = await createClient();
-  await supabase.from("tasks").delete().eq("id", uuid.parse(form.get("id")));
+  await must(supabase.from("tasks").delete().eq("id", uuid.parse(form.get("id"))).select("id"), "Taak verwijderen");
   refresh("/taken", "/vandaag");
 }
 
@@ -85,13 +96,27 @@ export async function saveUpdateAction(_: ActionState, form: FormData): Promise<
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sent = form.get("sent") === "1";
   const supabase = await createClient();
+  // A sent update stays recorded as sent: saving the text again never resets that.
+  const { data: existing } = await supabase
+    .from("client_updates")
+    .select("status, sent_at")
+    .eq("client_id", parsed.data.client_id)
+    .eq("kind", parsed.data.kind)
+    .eq("period_start", parsed.data.period_start)
+    .maybeSingle();
+  const alreadySent = existing?.status === "verstuurd";
   const { error } = await supabase.from("client_updates").upsert(
-    { ...parsed.data, created_by: viewer.userId, status: sent ? "verstuurd" : "concept", sent_at: sent ? new Date().toISOString() : null },
+    {
+      ...parsed.data,
+      created_by: viewer.userId,
+      status: sent || alreadySent ? "verstuurd" : "concept",
+      sent_at: alreadySent ? existing!.sent_at : sent ? new Date().toISOString() : null,
+    },
     { onConflict: "client_id,kind,period_start" },
   );
   if (error) return fail(error)!;
   refresh("/updates", "/vandaag");
-  return { ok: true, message: sent ? "Gemarkeerd als verstuurd." : "Concept opgeslagen." };
+  return { ok: true, message: sent ? "Gemarkeerd als verstuurd." : alreadySent ? "Tekst opgeslagen (blijft verstuurd)." : "Concept opgeslagen." };
 }
 
 // Check-ins and renewals -------------------------------------------------------------------------
@@ -119,7 +144,7 @@ export async function setRenewalAction(form: FormData) {
   const id = uuid.parse(form.get("contract_id"));
   const status = z.enum(["nog_niet_besproken", "in_gesprek", "verlengd", "stopt"]).parse(form.get("renewal_status"));
   const supabase = await createClient();
-  await supabase.from("contracts").update({ renewal_status: status }).eq("id", id);
+  await must(supabase.from("contracts").update({ renewal_status: status }).eq("id", id).select("id"), "Verlenging opslaan");
   refresh("/garanties", "/vandaag");
 }
 
@@ -128,7 +153,7 @@ export async function setClientStatusAction(form: FormData) {
   const id = uuid.parse(form.get("client_id"));
   const status = z.enum(["onboarding", "actief", "gepauzeerd", "gestopt"]).parse(form.get("status"));
   const supabase = await createClient();
-  await supabase.from("clients").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+  await must(supabase.from("clients").update({ status, updated_at: new Date().toISOString() }).eq("id", id).select("id"), "Klantstatus opslaan");
   refresh("/garanties", "/command-center", "/klanten", "/vandaag");
 }
 
@@ -161,7 +186,7 @@ export async function setContentStatusAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
   const status = z.enum(["idee", "script", "gefilmd", "gemonteerd", "live"]).parse(form.get("status"));
   const supabase = await createClient();
-  await supabase.from("content_items").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+  await must(supabase.from("content_items").update({ status, updated_at: new Date().toISOString() }).eq("id", id).select("id"), "Contentstatus opslaan");
   refresh("/content");
 }
 
@@ -211,7 +236,7 @@ export async function setRoadmapStatusAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
   const status = z.enum(["gepland", "bezig", "klaar", "vervallen"]).parse(form.get("status"));
   const supabase = await createClient();
-  await supabase.from("roadmap_items").update({ status }).eq("id", id);
+  await must(supabase.from("roadmap_items").update({ status }).eq("id", id).select("id"), "Roadmapstatus opslaan");
   refresh(`/klanten/${String(form.get("slug"))}`);
 }
 
@@ -233,7 +258,7 @@ export async function toggleChecklistAction(form: FormData) {
   const id = uuid.parse(form.get("id"));
   const done = form.get("done") === "1";
   const supabase = await createClient();
-  await supabase.from("checklist_items").update({ done, done_at: done ? new Date().toISOString() : null, done_by: done ? viewer.userId : null }).eq("id", id);
+  await must(supabase.from("checklist_items").update({ done, done_at: done ? new Date().toISOString() : null, done_by: done ? viewer.userId : null }).eq("id", id).select("id"), "Checklist bijwerken");
   refresh(`/klanten/${String(form.get("slug"))}`);
 }
 

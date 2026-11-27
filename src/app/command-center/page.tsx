@@ -5,7 +5,7 @@ import { PeriodFilter } from "@/components/period-filter";
 import { requireViewer } from "@/lib/auth";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/clients";
 import { parsePeriod, periodQuery, todayAmsterdam } from "@/lib/period";
-import { ALERT_ORDER, emptyGhl, emptyMeta, getCommandCenter, kpis, type ClientSummary } from "@/lib/performance";
+import { ALERT_ORDER, addGhl, addMetaTotals, emptyGhl, emptyMeta, getCommandCenter, kpis, type ClientSummary } from "@/lib/performance";
 import { cn, formatCount, formatEuro, formatPct as pct } from "@/lib/utils";
 import { formatDate as fmt } from "@/lib/clients";
 
@@ -19,27 +19,23 @@ export default async function CommandCenterPage({ searchParams }: PageProps<"/co
     .filter((s) => !s.client.is_demo && (showAll || ["actief", "onboarding"].includes(s.client.status)))
     .sort((a, b) => (b.meta?.spend ?? -1) - (a.meta?.spend ?? -1) || a.client.name.localeCompare(b.client.name));
 
-  // Totals. Cost per client only over clients that have GHL data, so spend and clients match.
+  // Totals over known data only. Cost per client only over clients where both spend and clients are known.
   const meta = emptyMeta();
   const ghl = emptyGhl();
   let spendWithGhl = 0;
   for (const s of rows) {
-    if (s.meta) {
-      meta.spend += s.meta.spend; meta.impressions += s.meta.impressions; meta.clicks += s.meta.clicks;
-      meta.metaLeads += s.meta.metaLeads; meta.freqWeighted += s.meta.freqWeighted; meta.freqImpressions += s.meta.freqImpressions;
-    }
-    if (s.ghl) {
-      for (const k of ["leads", "intakes", "shows", "noShows", "clients", "dealValue", "openLeads", "withAdId"] as const) ghl[k] += s.ghl[k];
-      spendWithGhl += s.meta?.spend ?? 0;
-    }
+    if (s.meta) addMetaTotals(meta, s.meta);
+    if (s.ghl) addGhl(ghl, s.ghl);
+    if (s.meta && s.ghl) spendWithGhl += s.meta.spend;
   }
+  const clientsWithSpend = rows.filter((s) => s.meta && s.ghl).reduce((t, s) => t + s.ghl!.clients, 0);
   const total = kpis(meta, ghl);
-  const costPerClient = ghl.clients > 0 ? spendWithGhl / ghl.clients : null;
+  const costPerClient = clientsWithSpend > 0 ? spendWithGhl / clientsWithSpend : null;
+  const unknownMeta = rows.filter((s) => s.client.meta_ad_account_id && !s.meta).length;
   const alerts = rows
     .flatMap((s) => s.alerts.filter((a) => a.level !== "info").map((a) => ({ ...a, client: s.client })))
     .sort((a, b) => ALERT_ORDER[a.level] - ALERT_ORDER[b.level]);
-  const syncs = rows.map((s) => s.metaSyncedAt).filter(Boolean).sort() as string[];
-  const oldestSync = syncs[0] ?? null;
+  const ends = rows.map((s) => s.metaSync?.range_end).filter(Boolean).sort() as string[];
   const pq = periodQuery(period);
 
   return (
@@ -59,7 +55,8 @@ export default async function CommandCenterPage({ searchParams }: PageProps<"/co
       </div>
       <p className="mb-4 text-xs text-muted-foreground">
         Bron: Meta Ads (per advertentie per dag) en GoHighLevel-leads, gekoppeld via het Meta-ad-ID.
-        {oldestSync ? ` Meta-cijfers bijgewerkt tot ${new Date(oldestSync).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "short", timeStyle: "short" })}.` : ""}
+        {ends.length ? ` Meta-data t/m ${fmt(ends[0])}${ends[0] !== ends[ends.length - 1] ? ` (sommige klanten t/m ${fmt(ends[ends.length - 1])})` : ""}.` : ""}
+        {unknownMeta ? ` ${unknownMeta} klant(en) met Meta-koppeling zonder data in deze periode tellen niet mee.` : ""}
         {" "}Data vanaf 1-8-2026. Periode: {period.label}.
       </p>
 
@@ -68,7 +65,7 @@ export default async function CommandCenterPage({ searchParams }: PageProps<"/co
         <KpiTile label="Meta-leads" value={formatCount(meta.metaLeads)} caption={`CPL ${formatEuro(total.cpl)}`} />
         <KpiTile label="Nieuwe klanten" value={formatCount(ghl.clients)} caption={`uit ${formatCount(ghl.leads)} GHL-leads · ${pct(total.leadToClient)} lead → klant`} />
         <KpiTile label="Kosten per klant" value={formatEuro(costPerClient)} caption="alleen klanten met GHL-data" />
-        <KpiTile label="Dealwaarde" value={formatEuro(ghl.dealValue)} caption={`${formatCount(ghl.openLeads)} leads nog in salestraject`} />
+        <KpiTile label="Dealwaarde" value={formatEuro(ghl.dealValue)} caption={ghl.clientsWithoutValue ? `${ghl.clientsWithoutValue} klant(en) zonder dealwaarde · ${formatCount(ghl.openLeads)} open` : `${formatCount(ghl.openLeads)} leads nog in salestraject`} />
       </div>
 
       {alerts.length ? (
@@ -127,7 +124,6 @@ function Row({ s, pq }: { s: ClientSummary; pq: string }) {
   const high = s.alerts.filter((a) => a.level === "hoog").length;
   const mid = s.alerts.filter((a) => a.level === "middel").length;
   const g = s.ghl;
-  const noMeta = !s.client.meta_ad_account_id;
   return (
     <tr className="border-b border-border last:border-0 hover:bg-muted/50">
       <td className="min-w-52 px-4 py-3">
@@ -137,18 +133,18 @@ function Row({ s, pq }: { s: ClientSummary; pq: string }) {
         </div>
         {s.lastSpendDate ? <div className="text-xs text-muted-foreground">laatste spend {fmt(s.lastSpendDate)}</div> : null}
       </td>
-      <Td>{noMeta ? "N/B" : formatEuro(s.meta ? k.spend : 0)}</Td>
+      <Td>{formatEuro(k.spend)}</Td>
       <Td>{formatEuro(k.cpl)}</Td>
       <Td>{formatEuro(k.cpm)}</Td>
       <Td>{pct(k.ctr)}</Td>
       <Td>{k.frequency === null ? "N/B" : k.frequency.toFixed(2)}</Td>
-      <Td>{noMeta ? "N/B" : formatCount(s.meta?.metaLeads ?? 0)}</Td>
+      <Td>{formatCount(s.meta?.metaLeads ?? null)}</Td>
       <Td>{g ? formatCount(g.leads) : "N/B"}</Td>
       <Td>{g ? formatCount(g.intakes) : "N/B"}</Td>
       <Td>{g ? formatCount(g.shows) : "N/B"}</Td>
       <Td strong>{g ? formatCount(g.clients) : "N/B"}</Td>
-      <Td strong>{g ? (g.clients > 0 && s.meta?.spend ? formatEuro(k.costPerClient) : s.meta?.spend ? "geen klant" : "–") : "N/B"}</Td>
-      <Td>{g ? formatEuro(g.dealValue) : "N/B"}</Td>
+      <Td strong>{g && s.meta ? (g.clients > 0 ? formatEuro(k.costPerClient) : s.meta.spend > 0 ? "geen klant" : "–") : "N/B"}</Td>
+      <Td>{g ? (g.clients === 0 ? "–" : formatEuro(g.dealValue)) : "N/B"}</Td>
       <Td>{g ? formatCount(g.openLeads) : "N/B"}</Td>
       <td className="px-4 py-3">
         <div className="flex items-center gap-2 text-xs">

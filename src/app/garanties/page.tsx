@@ -7,6 +7,7 @@ import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { CLIENT_SELECT, STATUS_LABEL, STATUSES, currentContract, formatDate, type ClientRow } from "@/lib/clients";
 import { daysBetween, todayAmsterdam } from "@/lib/period";
+import { getLatestSyncs } from "@/lib/performance";
 import { cn, formatEuro } from "@/lib/utils";
 
 const RENEWAL: Record<string, string> = {
@@ -16,8 +17,6 @@ const RENEWAL: Record<string, string> = {
   stopt: "Stopt",
 };
 
-/** First day of stored GHL leads (one-off import of 27-11-2026). */
-const GHL_DATA_START = "2026-08-01";
 
 type Verdict = { label: string; tone: "good" | "warn" | "bad" | "neutral" };
 
@@ -25,29 +24,41 @@ export default async function GuaranteesPage() {
   const viewer = await requireViewer();
   const today = todayAmsterdam();
   const supabase = await createClient();
-  const [{ data: clientData }, { data: won }, { data: spendRows }, { data: checkins }, { data: reports }] = await Promise.all([
+  const [{ data: clientData }, { data: results }, syncs, { data: checkins }, { data: reports }] = await Promise.all([
     supabase.from("clients").select(CLIENT_SELECT).neq("status", "gestopt").eq("is_demo", false).order("name"),
-    supabase.from("leads").select("client_id, client_date, deal_value").eq("stage", "klant"),
-    supabase.rpc("contract_spend"),
+    supabase.rpc("contract_results"),
+    getLatestSyncs(),
     supabase.from("client_checkins").select("client_id, score, checked_on, notes").order("checked_on", { ascending: false }),
     supabase.from("report_snapshots").select("client_id, period_start, period_end, metrics").eq("scope", "total"),
   ]);
   const clients = (clientData ?? []) as unknown as ClientRow[];
-  const spendOf = new Map(((spendRows ?? []) as { contract_id: string; spend: number }[]).map((r) => [r.contract_id, Number(r.spend)]));
+  type Result = { contract_id: string; spend: number | null; spend_days: number; clients: number; deal_value: number | null; clients_without_value: number };
+  const resultOf = new Map(((results ?? []) as Result[]).map((r) => [r.contract_id, r]));
 
   const rows = clients.map((c) => {
-    const contract = currentContract(c.contracts);
+    const contract = currentContract(c.contracts, today);
     const hasGhl = Boolean(c.ghl_location_id);
+    const res = contract ? resultOf.get(contract.id) : undefined;
+    const ghlSync = syncs.find((x) => x.client_id === c.id && x.source === "ghl");
+    const metaSync = syncs.find((x) => x.client_id === c.id && x.source === "meta");
+    // A contract is measurable only when the stored data starts on or before the contract start.
+    const covered = Boolean(contract && ghlSync?.range_start && ghlSync.range_start <= contract.start_date);
+    const spendCovered = Boolean(contract && metaSync?.range_start && metaSync.range_start <= contract.start_date);
     let achieved: number | null = null;
     let clientsWon = 0;
-    // GHL leads are only stored from GHL_DATA_START: an earlier contract cannot be measured.
-    const covered = Boolean(contract && contract.start_date >= GHL_DATA_START);
-    if (contract && hasGhl && covered) {
-      const inPeriod = (won ?? []).filter(
-        (l) => l.client_id === c.id && l.client_date && l.client_date >= contract.start_date && (!contract.end_date || l.client_date <= contract.end_date),
-      );
-      clientsWon = inPeriod.length;
-      achieved = inPeriod.reduce((t, l) => t + Number(l.deal_value ?? 0), 0);
+    let withoutValue = 0;
+    let estimated = false;
+    if (contract && hasGhl && covered && res) {
+      clientsWon = Number(res.clients);
+      withoutValue = Number(res.clients_without_value);
+      achieved = res.deal_value === null ? (clientsWon - withoutValue === 0 ? 0 : null) : Number(res.deal_value);
+      // Clients without a deal value in GHL: count the contract's standard deal value, clearly marked.
+      if (withoutValue && contract.standard_deal_value != null && achieved !== null) {
+        achieved += withoutValue * Number(contract.standard_deal_value);
+        estimated = true;
+      } else if (withoutValue) {
+        achieved = null;
+      }
     }
     const target = contract?.guarantee_target != null ? Number(contract.guarantee_target) : null;
     const total = contract?.end_date ? daysBetween(contract.start_date, contract.end_date) + 1 : null;
@@ -63,7 +74,8 @@ export default async function GuaranteesPage() {
     if (!contract) verdict = { label: "Geen contract", tone: "neutral" };
     else if (target === null) verdict = { label: "Geen garantiedoel", tone: "neutral" };
     else if (!hasGhl) verdict = { label: "Niet meetbaar (geen GHL)", tone: "neutral" };
-    else if (achieved === null) verdict = { label: "Niet meetbaar (GHL-data vanaf 1-8-2026)", tone: "neutral" };
+    else if (!covered) verdict = { label: `Niet meetbaar (GHL-data vanaf ${formatDate(ghlSync?.range_start ?? null)})`, tone: "neutral" };
+    else if (achieved === null) verdict = { label: `Onvolledig: ${withoutValue} klant(en) zonder dealwaarde`, tone: "neutral" };
     else if (achieved >= target) verdict = { label: "Gehaald", tone: "good" };
     else if (!running && contract.end_date && contract.end_date < today) verdict = { label: "Afgelopen, niet gehaald", tone: "bad" };
     else if (forecast !== null && forecast >= target) verdict = { label: "Op koers", tone: "good" };
@@ -71,7 +83,7 @@ export default async function GuaranteesPage() {
     else verdict = { label: "Te vroeg om te zeggen", tone: "neutral" };
 
     const checkin = (checkins ?? []).find((k) => k.client_id === c.id) ?? null;
-    return { c, contract, covered, target, achieved, clientsWon, forecast, total, elapsed, running, verdict, reportRevenue, spend: contract ? spendOf.get(contract.id) ?? null : null, checkin };
+    return { c, contract, covered: spendCovered, target, achieved, clientsWon, withoutValue, estimated, forecast, total, elapsed, running, verdict, reportRevenue, spend: res?.spend ?? null, checkin };
   });
 
   const renewalsSoon = rows.filter((r) => r.contract?.end_date && daysBetween(today, r.contract.end_date) <= 30);
@@ -117,7 +129,7 @@ export default async function GuaranteesPage() {
                 <td className="px-3 py-3 text-right tabular-nums">{formatEuro(r.target)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">
                   {formatEuro(r.achieved)}
-                  {r.achieved !== null && r.target ? <p className="whitespace-nowrap text-xs text-muted-foreground">{Math.round((r.achieved / r.target) * 100)}% · {r.clientsWon} klanten</p> : null}
+                  {r.achieved !== null && r.target ? <p className="whitespace-nowrap text-xs text-muted-foreground">{Math.round((r.achieved / r.target) * 100)}% · {r.clientsWon} klanten{r.estimated ? ` · incl. ${r.withoutValue}× standaard dealwaarde` : ""}</p> : null}
                   {r.reportRevenue != null ? <p className="whitespace-nowrap text-xs text-muted-foreground">rapport: {formatEuro(r.reportRevenue)}</p> : null}
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">{r.forecast !== null ? formatEuro(r.forecast) : "–"}</td>
@@ -164,7 +176,7 @@ export default async function GuaranteesPage() {
         </table>
       </Card>
       <p className="-mt-3 mb-6 text-xs text-muted-foreground">
-        Meta- en GHL-data lopen vanaf 1-8-2026: oudere contracten zijn N/B, niet nul. Prognose = behaald tot nu toe, doorgetrokken naar de hele looptijd (vanaf dag 15). &quot;Rapport&quot; = garantie-omzet uit het Performance Report (snapshot), ter controle. Gestopte klanten staan niet in dit overzicht.
+        Meta- en GHL-data lopen vanaf 1-8-2026: contracten die eerder begonnen zijn niet meetbaar (N/B), niet nul. Klanten zonder dealwaarde in GHL tellen mee met de standaard dealwaarde van het contract (dat staat er dan bij); zonder standaard dealwaarde is de garantie onvolledig. Prognose = behaald tot nu toe, doorgetrokken naar de hele looptijd (vanaf dag 15). &quot;Rapport&quot; = garantie-omzet uit het Performance Report (snapshot), ter controle. Gestopte klanten staan niet in dit overzicht.
       </p>
 
       <div className="grid gap-6 lg:grid-cols-2">

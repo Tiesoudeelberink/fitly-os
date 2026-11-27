@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { todayAmsterdam } from "@/lib/period";
 
 export const STAGE_LABEL: Record<string, string> = {
   nieuwe_lead: "Nieuwe lead",
@@ -17,68 +18,74 @@ export type FunnelMonth = {
   intakes: number;
   shows: number;
   clients: number;
-  dealValue: number;
-  spend: number | null; // from the archive; null when that month has no known spend
+  /** Known deal values; null when the month has clients but none with a known value. */
+  dealValue: number | null;
+  clientsWithoutValue: number;
+  /** From the daily Meta data; null when Meta data does not cover that month. */
+  spend: number | null;
 };
 
 export type Funnel = {
   months: FunnelMonth[];
-  total: Omit<FunnelMonth, "month" | "spend"> & { spend: number | null };
+  total: Omit<FunnelMonth, "month"> & { noShows: number };
   withAdId: number;
+  source: string;
   mappings: { ghl_stage_name: string; stage: string; confirmed: boolean }[];
 } | null;
 
+type MonthRow = {
+  month: string; leads: number; intakes: number; shows: number; clients: number; deal_value: number | null;
+  clients_without_value: number; spend: number | null; spend_days: number | null;
+};
+
 /**
  * GHL funnel per month of lead date. A lead that became a client counts in the month the lead came in,
- * so a month's cost per client compares that month's spend with the clients it produced.
+ * so a month's cost per client compares that month's spend with the clients it produced. Spend comes
+ * from the daily Meta data only (one source, so nothing is counted twice).
  */
-export async function getFunnel(clientId: string): Promise<Funnel> {
+export async function getFunnel(clientId: string, hasMeta: boolean): Promise<Funnel> {
   const supabase = await createClient();
-  const [{ data: leads }, { data: snaps }, { data: mappings }] = await Promise.all([
-    supabase.from("leads").select("lead_date, stage, deal_value, meta_ad_id").eq("client_id", clientId),
-    supabase.from("report_snapshots").select("period_start, metrics").eq("client_id", clientId).eq("scope", "month"),
-    supabase
-      .from("stage_mappings")
-      .select("ghl_stage_name, stage, confirmed")
-      .eq("client_id", clientId)
-      .order("stage"),
+  const [{ data: rows, error }, { data: summary }, { data: syncs }, { data: mappings }] = await Promise.all([
+    supabase.rpc("client_lead_months", { p_client: clientId }),
+    supabase.rpc("client_lead_summary", { p_since: null, p_until: todayAmsterdam() }),
+    supabase.rpc("latest_sync_runs"),
+    supabase.from("stage_mappings").select("ghl_stage_name, stage, confirmed").eq("client_id", clientId).order("stage"),
   ]);
-  if (!leads || leads.length === 0) return null;
+  if (error) throw new Error(error.message);
+  const list = (rows ?? []) as MonthRow[];
+  if (list.length === 0) return null;
+  const all = (syncs ?? []) as { client_id: string; source: string; kind: string; finished_at: string; range_start: string | null; range_end: string | null }[];
+  const metaSync = all.find((x) => x.client_id === clientId && x.source === "meta");
+  const ghlSync = all.find((x) => x.client_id === clientId && x.source === "ghl");
+  const metaStart = metaSync?.range_start ?? null;
 
-  const spendByMonth = new Map<string, number>();
-  for (const s of snaps ?? []) {
-    const spend = (s.metrics as { spend?: number }).spend;
-    if (spend === undefined) continue;
-    const m = String(s.period_start).slice(0, 7);
-    spendByMonth.set(m, (spendByMonth.get(m) ?? 0) + spend);
-  }
-  const byMonth = new Map<string, FunnelMonth>();
-  for (const l of leads) {
-    const month = String(l.lead_date ?? "").slice(0, 7);
-    if (!month) continue;
-    const row = byMonth.get(month) ?? {
-      month, leads: 0, intakes: 0, shows: 0, clients: 0, dealValue: 0,
-      spend: spendByMonth.get(month) ?? null,
+  const months: FunnelMonth[] = list.map((r) => {
+    const month = String(r.month).slice(0, 7);
+    // Spend is known for a month when the Meta data covers its first day.
+    const covered = hasMeta && metaStart !== null && metaStart <= `${month}-01`;
+    return {
+      month,
+      leads: Number(r.leads), intakes: Number(r.intakes), shows: Number(r.shows), clients: Number(r.clients),
+      dealValue: r.deal_value === null ? null : Number(r.deal_value),
+      clientsWithoutValue: Number(r.clients_without_value),
+      spend: covered ? Number(r.spend ?? 0) : null,
     };
-    row.leads++;
-    if (["intake_gepland", "show", "klant", "no_show"].includes(l.stage)) row.intakes++;
-    if (["show", "klant"].includes(l.stage)) row.shows++;
-    if (l.stage === "klant") {
-      row.clients++;
-      row.dealValue += Number(l.deal_value ?? 0);
-    }
-    byMonth.set(month, row);
-  }
-  const months = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
-  const sum = (k: "leads" | "intakes" | "shows" | "clients" | "dealValue") => months.reduce((t, m) => t + m[k], 0);
-  const allSpendKnown = months.every((m) => m.spend !== null);
+  });
+  const sum = (k: "leads" | "intakes" | "shows" | "clients" | "clientsWithoutValue") => months.reduce((t, m) => t + m[k], 0);
+  const known = months.filter((m) => m.dealValue !== null);
+  const me = ((summary ?? []) as { client_id: string; no_shows: number; attributed_leads: number }[]).find((x) => x.client_id === clientId);
+  const when = (x?: { finished_at: string; range_end: string | null }) =>
+    x ? `t/m ${x.range_end ? x.range_end.split("-").reverse().map(Number).join("-") : "?"}` : "nog niet opgehaald";
   return {
     months,
     total: {
-      leads: sum("leads"), intakes: sum("intakes"), shows: sum("shows"), clients: sum("clients"), dealValue: sum("dealValue"),
-      spend: allSpendKnown ? months.reduce((t, m) => t + (m.spend ?? 0), 0) : null,
+      leads: sum("leads"), intakes: sum("intakes"), shows: sum("shows"), clients: sum("clients"),
+      clientsWithoutValue: sum("clientsWithoutValue"), noShows: Number(me?.no_shows ?? 0),
+      dealValue: known.length ? known.reduce((t, m) => t + (m.dealValue ?? 0), 0) : null,
+      spend: months.every((m) => m.spend !== null) ? months.reduce((t, m) => t + (m.spend ?? 0), 0) : null,
     },
-    withAdId: leads.filter((l) => l.meta_ad_id).length,
+    withAdId: Number(me?.attributed_leads ?? 0),
+    source: `GHL ${when(ghlSync)}; spend uit Meta ${when(metaSync)}`,
     mappings: mappings ?? [],
   };
 }

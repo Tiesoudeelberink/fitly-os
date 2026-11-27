@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { AD_STATUS_LABEL, fetchAds, fetchDailyAdInsights } from "@/lib/integrations/meta";
 import { fetchLeads } from "@/lib/integrations/ghl";
 import { addDays, todayAmsterdam } from "@/lib/period";
@@ -12,9 +13,12 @@ import { addDays, todayAmsterdam } from "@/lib/period";
 type Client = { id: string; name: string; meta_ad_account_id: string | null; ghl_location_id: string | null };
 export type SyncResult = { client: string; source: "meta" | "ghl"; status: "ok" | "error"; rows: number; error?: string };
 
-/** How many days back each run re-reads: Meta still corrects recent days, leads change stage. */
+/**
+ * How many days back each run re-reads: Meta still corrects recent days; GHL leads keep changing
+ * stage for months (a 6-month contract), so a year of leads is refreshed every run.
+ */
 export const META_DAYS_BACK = 7;
-export const GHL_DAYS_BACK = 120;
+export const GHL_DAYS_BACK = 365;
 
 async function logRun<T>(clientId: string, source: "meta" | "ghl", range: [string, string], work: () => Promise<number>): Promise<SyncResult & { _?: T }> {
   const admin = createAdminClient();
@@ -69,8 +73,11 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
       );
       if (error) throw new Error(`advertenties: ${error.message}`);
     }
-    const { data: adRows } = await admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id);
-    const adId = new Map((adRows ?? []).map((a) => [a.meta_ad_id, a.id]));
+    const adRows = await fetchAll<{ id: string; meta_ad_id: string }>((from, to) =>
+      admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id).order("id").range(from, to));
+    const adId = new Map(adRows.map((a) => [a.meta_ad_id, a.id]));
+    const missing = rows.filter((r) => !adId.has(r.adId)).length;
+    if (missing) throw new Error(`${missing} dagregels van advertenties die Meta niet in de advertentielijst gaf; sync afgebroken`);
 
     const now = new Date().toISOString();
     const stats = rows
@@ -116,18 +123,20 @@ export async function syncGhl(client: Client, since: string, until: string): Pro
       );
     }
 
-    const { data: adRows } = await admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id);
-    const adId = new Map((adRows ?? []).map((a) => [a.meta_ad_id, a.id]));
-    const { data: existing } = await admin
-      .from("leads")
-      .select("ghl_opportunity_id, client_date")
-      .eq("client_id", client.id)
-      .gte("lead_date", since);
-    const knownClientDate = new Map((existing ?? []).map((l) => [l.ghl_opportunity_id, l.client_date]));
+    const adRows = await fetchAll<{ id: string; meta_ad_id: string }>((from, to) =>
+      admin.from("ads").select("id, meta_ad_id").eq("client_id", client.id).order("id").range(from, to));
+    const adId = new Map(adRows.map((a) => [a.meta_ad_id, a.id]));
+    type Known = { ghl_opportunity_id: string; client_date: string | null; reached_intake: boolean; reached_show: boolean };
+    const existing = await fetchAll<Known>((from, to) =>
+      admin.from("leads").select("ghl_opportunity_id, client_date, reached_intake, reached_show")
+        .eq("client_id", client.id).gte("lead_date", since).order("ghl_opportunity_id").range(from, to));
+    const before = new Map(existing.map((l) => [l.ghl_opportunity_id, l]));
 
     const now = new Date().toISOString();
     const rows = leads.map((l) => {
-      const stage = confirmed.get(l.pipelineStageId) ?? l.stage;
+      // A won opportunity is a client, whatever stage it sits in; otherwise the (confirmed) translation.
+      const stage = l.won ? "klant" : (confirmed.get(l.pipelineStageId) ?? l.stage);
+      const prev = before.get(l.opportunityId);
       return {
         client_id: client.id,
         ghl_opportunity_id: l.opportunityId,
@@ -135,10 +144,13 @@ export async function syncGhl(client: Client, since: string, until: string): Pro
         ad_id: l.metaAdId ? adId.get(l.metaAdId) ?? null : null,
         lead_date: l.leadDate,
         // Keep the first known client date: a later stage change must not move it.
-        client_date: stage === "klant" ? knownClientDate.get(l.opportunityId) ?? l.clientDate : null,
+        client_date: stage === "klant" ? prev?.client_date ?? l.stageChangeDate : null,
         stage,
-        deal: stage === "klant" ? "gewonnen" : l.deal,
+        deal: stage === "klant" ? "gewonnen" : l.deal === "verloren" ? "verloren" : "open",
         deal_value: l.dealValue,
+        // Once an intake or show is reached it stays counted, also after "niet geïnteresseerd".
+        reached_intake: Boolean(prev?.reached_intake) || ["intake_gepland", "show", "klant", "no_show"].includes(stage),
+        reached_show: Boolean(prev?.reached_show) || ["show", "klant"].includes(stage),
         synced_at: now,
       };
     });
@@ -158,20 +170,32 @@ export function syncConfigured() {
   };
 }
 
-/** Syncs every active or onboarding client that has the connection. */
-export async function syncAll(only?: "meta" | "ghl"): Promise<SyncResult[]> {
+/** Active and onboarding clients that can be synced. */
+export async function syncableClients(): Promise<Client[]> {
   const admin = createAdminClient();
-  const today = todayAmsterdam();
-  const { data: clients } = await admin
+  const { data, error } = await admin
     .from("clients")
     .select("id, name, meta_ad_account_id, ghl_location_id")
     .in("status", ["actief", "onboarding"])
-    .eq("is_demo", false);
+    .eq("is_demo", false)
+    .order("name");
+  if (error) throw new Error(error.message);
+  return (data ?? []).filter((c) => c.meta_ad_account_id || c.ghl_location_id);
+}
+
+/** Syncs one client (Meta and/or GHL, whichever is connected and configured). */
+export async function syncClient(client: Client, only?: "meta" | "ghl"): Promise<SyncResult[]> {
+  const today = todayAmsterdam();
   const can = syncConfigured();
   const results: SyncResult[] = [];
-  for (const c of clients ?? []) {
-    if (can.meta && only !== "ghl" && c.meta_ad_account_id) results.push(await syncMeta(c, addDays(today, -META_DAYS_BACK), today));
-    if (can.ghl && only !== "meta" && c.ghl_location_id) results.push(await syncGhl(c, addDays(today, -GHL_DAYS_BACK), today));
-  }
+  if (can.meta && only !== "ghl" && client.meta_ad_account_id) results.push(await syncMeta(client, addDays(today, -META_DAYS_BACK), today));
+  if (can.ghl && only !== "meta" && client.ghl_location_id) results.push(await syncGhl(client, addDays(today, -GHL_DAYS_BACK), today));
+  return results;
+}
+
+/** Syncs every active or onboarding client in this process (used for the manual button). */
+export async function syncAll(only?: "meta" | "ghl"): Promise<SyncResult[]> {
+  const results: SyncResult[] = [];
+  for (const c of await syncableClients()) results.push(...(await syncClient(c, only)));
   return results;
 }

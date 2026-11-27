@@ -26,13 +26,13 @@ export function FunnelPanel({ funnel, clientId, isManager }: { funnel: Funnel; c
   return (
     <Panel
       title="Funnel uit GoHighLevel"
-      description="Leads vanaf 1 augustus 2026, zonder persoonsgegevens. Eenmalig opgehaald op 27-11-2026; dagelijkse sync volgt in fase 2. Klanten tellen in de maand waarin de lead binnenkwam."
+      description={`Zonder persoonsgegevens. Bron: ${funnel.source}. Klanten tellen in de maand waarin de lead binnenkwam.`}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiTile label="Nieuwe klanten" value={String(t.clients)} caption={`Lead → klant ${pct(t.clients, t.leads)}`} />
-        <KpiTile label="Dealwaarde klanten" value={formatEuro(t.dealValue)} caption={t.clients ? `Gem. ${formatEuro(t.dealValue / t.clients)} per klant` : "N/B"} />
-        <KpiTile label="Kosten per klant" value={t.spend === null || t.clients === 0 ? "N/B" : formatEuro(t.spend / t.clients)} caption={t.spend === null ? "Spend niet voor elke maand bekend" : `Spend ${formatEuro(t.spend)}`} />
-        <KpiTile label="Show-rate" value={pct(t.shows, t.intakes)} caption={`${t.shows} van ${t.intakes} intakes`} />
+        <KpiTile label="Dealwaarde klanten" value={t.clients ? formatEuro(t.dealValue) : "–"} caption={t.clientsWithoutValue ? `${t.clientsWithoutValue} klant(en) zonder dealwaarde in GHL` : t.clients && t.dealValue !== null ? `Gem. ${formatEuro(t.dealValue / t.clients)} per klant` : undefined} />
+        <KpiTile label="Kosten per klant" value={t.spend === null ? "N/B" : t.clients === 0 ? "geen klant" : formatEuro(t.spend / t.clients)} caption={t.spend === null ? "Spend niet voor elke maand bekend" : `Spend ${formatEuro(t.spend)}`} />
+        <KpiTile label="Show-rate" value={pct(t.shows, t.shows + t.noShows)} caption={`${t.shows} shows, ${t.noShows} no-shows`} />
       </div>
 
       <ul className="mt-6 space-y-3">
@@ -75,15 +75,15 @@ export function FunnelPanel({ funnel, clientId, isManager }: { funnel: Funnel; c
                 <td className="py-2 pr-4 text-right font-medium tabular-nums">{m.clients}</td>
                 <td className="py-2 pr-4 text-right tabular-nums">{pct(m.clients, m.leads)}</td>
                 <td className="py-2 pr-4 text-right tabular-nums">{formatEuro(m.spend)}</td>
-                <td className="py-2 pr-4 text-right tabular-nums">{m.spend === null || m.clients === 0 ? "N/B" : formatEuro(m.spend / m.clients)}</td>
-                <td className="py-2 text-right tabular-nums">{formatEuro(m.dealValue)}</td>
+                <td className="py-2 pr-4 text-right tabular-nums">{m.spend === null ? "N/B" : m.clients === 0 ? "–" : formatEuro(m.spend / m.clients)}</td>
+                <td className="py-2 text-right tabular-nums">{m.clients === 0 ? "–" : formatEuro(m.dealValue)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        {funnel.withAdId} van {t.leads} leads hebben een Meta-ad-ID. Recente maanden lopen nog: leads kunnen later alsnog klant worden.
+        {funnel.withAdId} van {t.leads} leads hebben een Meta-ad-ID. Recente maanden lopen nog: leads kunnen later alsnog klant worden. Intakes en shows: leads die die fase ooit bereikten.
       </p>
 
       <details className="mt-5 rounded-lg border border-border p-4">

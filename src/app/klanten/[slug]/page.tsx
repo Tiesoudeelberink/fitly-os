@@ -42,7 +42,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/k
     isManager
       ? supabase.from("profiles").select("user_id, full_name, email").eq("role", "media_buyer").order("email")
       : Promise.resolve({ data: [] as { user_id: string; full_name: string | null; email: string }[] }),
-    getFunnel(client.id),
+    getFunnel(client.id, Boolean(client.meta_ad_account_id)),
   ]);
   const assigned = new Set(client.client_assignments.map((a) => a.profile_id));
 
@@ -77,7 +77,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/k
       {tab === "roadmap" ? (
         <RoadmapSection clientId={client.id} slug={client.slug} canWrite={viewer.role !== "sales"} />
       ) : tab === "onboarding" ? (
-        <ChecklistSection clientId={client.id} slug={client.slug} canWrite={viewer.role !== "sales"} today={todayAmsterdam()} />
+        <ChecklistSection clientId={client.id} slug={client.slug} canWrite={viewer.role !== "sales"} today={todayAmsterdam()} viewerId={viewer.userId} isManager={viewer.role === "manager"} />
       ) : (
       <>
 

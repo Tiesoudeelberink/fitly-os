@@ -1,3 +1,4 @@
+import { todayAmsterdam } from "@/lib/period";
 export const STATUSES = ["onboarding", "actief", "gepauzeerd", "gestopt"] as const;
 export type ClientStatus = (typeof STATUSES)[number];
 export const STATUS_LABEL: Record<ClientStatus, string> = {
@@ -57,8 +58,7 @@ export const CLIENT_SELECT =
   "id, slug, name, type, status, city, meta_ad_account_id, ghl_location_id, drive_folder_url, is_demo, notes, contracts(*), client_assignments(profile_id, profiles(full_name, email))";
 
 /** The contract that applies today, else the most recent one. */
-export function currentContract(contracts: Contract[]): Contract | null {
-  const today = new Date().toISOString().slice(0, 10);
+export function currentContract(contracts: Contract[], today: string = todayAmsterdam()): Contract | null {
   const sorted = [...contracts].sort((a, b) => b.start_date.localeCompare(a.start_date));
   return (
     sorted.find((c) => c.start_date <= today && (c.end_date === null || c.end_date >= today)) ??

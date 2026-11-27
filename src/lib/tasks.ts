@@ -10,6 +10,7 @@ export type Task = {
   status: "open" | "klaar";
   assignee: string | null;
   client_id: string | null;
+  created_by: string | null;
   done_at: string | null;
   clients: { name: string; slug: string } | null;
   assignee_profile: { full_name: string | null; email: string } | null;
@@ -21,7 +22,7 @@ export async function getTasks(opts: { status: "open" | "klaar"; assignee?: stri
   const supabase = await createClient();
   let q = supabase
     .from("tasks")
-    .select("id, title, details, due_date, priority, status, assignee, client_id, done_at, clients(name, slug), assignee_profile:profiles!tasks_assignee_fkey(full_name, email)")
+    .select("id, title, details, due_date, priority, status, assignee, client_id, created_by, done_at, clients(name, slug), assignee_profile:profiles!tasks_assignee_fkey(full_name, email)")
     .eq("status", opts.status);
   if (opts.assignee) q = q.or(`assignee.eq.${opts.assignee},assignee.is.null`);
   if (opts.clientId) q = q.eq("client_id", opts.clientId);

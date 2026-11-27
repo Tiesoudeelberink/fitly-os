@@ -84,7 +84,8 @@ export async function fetchDailyAdInsights(accountId: string, since: string, unt
   });
   let url: string | undefined = `${GRAPH}/act_${accountId}/insights?${params}`;
   const rows: MetaDailyRow[] = [];
-  for (let page = 0; url && page < 50; page++) {
+  for (let page = 0; url; page++) {
+    if (page >= 200) throw new Error("Meta: meer dan 200 pagina's inzichten; sync afgebroken om onvolledige data te voorkomen");
     const r: { data: RawInsight[]; paging?: { next?: string } } = await get(url);
     rows.push(...r.data.map(toDailyRow));
     url = r.paging?.next;
@@ -105,12 +106,15 @@ export type MetaAd = {
 export async function fetchAds(accountId: string): Promise<MetaAd[]> {
   const params = new URLSearchParams({
     fields: "id,name,effective_status,created_time,campaign{id,name}",
+    // Include archived and deleted ads: they can still have spend in the synced days.
+    effective_status: JSON.stringify(["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "ARCHIVED", "DELETED", "WITH_ISSUES", "DISAPPROVED", "PENDING_REVIEW", "PREAPPROVED", "IN_PROCESS", "PENDING_BILLING_INFO"]),
     limit: "500",
     access_token: token(),
   });
   let url: string | undefined = `${GRAPH}/act_${accountId}/ads?${params}`;
   const ads: MetaAd[] = [];
-  for (let page = 0; url && page < 20; page++) {
+  for (let page = 0; url; page++) {
+    if (page >= 100) throw new Error("Meta: meer dan 100 pagina's advertenties; sync afgebroken om onvolledige data te voorkomen");
     const r: {
       data: { id: string; name: string; effective_status: string; created_time?: string; campaign?: { id: string; name: string } }[];
       paging?: { next?: string };
