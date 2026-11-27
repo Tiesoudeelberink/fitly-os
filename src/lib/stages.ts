@@ -9,12 +9,14 @@ export function mapStage(name: string | null | undefined, status: string | null 
   const n = (name ?? "").toLowerCase();
   if (status === "won") return "klant";
   if (n.includes("no show") || n.includes("no-show") || n.includes("afgemeld")) return "no_show";
-  if (n.includes("klant") && !n.includes("potenti")) return "klant";
+  // "Show (nog geen klant)" and "Potentiële klanten" mention "klant" but are not clients.
   if (n.includes("show")) return "show";
+  if (n.includes("potenti") || n.includes("geen klant")) return "follow_up";
+  if (n.includes("klant")) return "klant";
   if (n.includes("intake") || n.includes("bevestig") || n.includes("afspraak")) return "intake_gepland";
   if (
     status === "lost" || status === "abandoned" ||
-    ["niet", "geen interesse", "nurture", "stop", "geen gegevens"].some((w) => n.includes(w))
+    ["niet gekwal", "niet geïnter", "niet geinter", "geen interesse", "nurture", "stop", "geen gegevens"].some((w) => n.includes(w))
   )
     return "niet_geinteresseerd";
   if (n.includes("nieuw")) return "nieuwe_lead";

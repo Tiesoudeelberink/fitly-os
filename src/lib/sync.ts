@@ -4,6 +4,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 import { AD_STATUS_LABEL, fetchAccountDaily, fetchAds, fetchDailyAdInsights } from "@/lib/integrations/meta";
 import { reconcile } from "@/lib/reconcile";
 import { fetchLeads } from "@/lib/integrations/ghl";
+import { mapStage } from "@/lib/stages";
 import { addDays, todayAmsterdam } from "@/lib/period";
 
 /**
@@ -120,15 +121,16 @@ export async function syncGhl(client: Client, since: string, until: string): Pro
     // Stage translation per account: a confirmed mapping wins over the automatic one.
     const { data: maps } = await admin.from("stage_mappings").select("ghl_stage_id, stage, confirmed").eq("client_id", client.id);
     const confirmed = new Map((maps ?? []).filter((m) => m.confirmed).map((m) => [m.ghl_stage_id, m.stage]));
-    const known = new Set((maps ?? []).map((m) => m.ghl_stage_id));
-    const newMaps = new Map<string, { ghl_stage_name: string; stage: string }>();
-    for (const l of leads) {
-      if (!known.has(l.pipelineStageId)) newMaps.set(l.pipelineStageId, { ghl_stage_name: l.stageName, stage: l.stage });
-    }
-    if (newMaps.size) {
-      await admin.from("stage_mappings").insert(
-        [...newMaps].map(([id, m]) => ({ client_id: client.id, ghl_stage_id: id, ghl_stage_name: m.ghl_stage_name, stage: m.stage, confirmed: false })),
+    // Unconfirmed translations follow the current rules (and stage names) on every sync;
+    // confirmed ones are a manager's decision and are never touched.
+    const seen = new Map<string, { ghl_stage_name: string; stage: string }>();
+    for (const l of leads) if (!confirmed.has(l.pipelineStageId)) seen.set(l.pipelineStageId, { ghl_stage_name: l.stageName, stage: mapStage(l.stageName, "open") });
+    if (seen.size) {
+      const { error } = await admin.from("stage_mappings").upsert(
+        [...seen].map(([id, m]) => ({ client_id: client.id, ghl_stage_id: id, ghl_stage_name: m.ghl_stage_name, stage: m.stage, confirmed: false })),
+        { onConflict: "client_id,ghl_stage_id" },
       );
+      if (error) throw new Error(`fase-vertaling: ${error.message}`);
     }
 
     const adRows = await fetchAll<{ id: string; meta_ad_id: string }>((from, to) =>
@@ -148,13 +150,16 @@ export async function syncGhl(client: Client, since: string, until: string): Pro
       return {
         client_id: client.id,
         ghl_opportunity_id: l.opportunityId,
+        ghl_stage_id: l.pipelineStageId,
         meta_ad_id: l.metaAdId,
         ad_id: l.metaAdId ? adId.get(l.metaAdId) ?? null : null,
         lead_date: l.leadDate,
         // Keep the first known client date: a later stage change must not move it.
         client_date: stage === "klant" ? prev?.client_date ?? l.stageChangeDate : null,
         stage,
-        deal: stage === "klant" ? "gewonnen" : l.deal === "verloren" ? "verloren" : "open",
+        // Deal follows GHL's status when the team set it (won/lost/abandoned); otherwise the stage.
+        // "Klant" with status lost/abandoned is kept as a conflict for Datakwaliteit to show.
+        deal: l.won ? "gewonnen" : l.deal === "verloren" ? "verloren" : stage === "klant" ? "gewonnen" : "open",
         deal_value: l.dealValue,
         // Once an intake or show is reached it stays counted, also after "niet geïnteresseerd".
         reached_intake: Boolean(prev?.reached_intake) || ["intake_gepland", "show", "klant", "no_show"].includes(stage),

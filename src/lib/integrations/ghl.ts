@@ -63,7 +63,7 @@ export function toLead(o: RawOpportunity, stageNames: Map<string, string>): GhlL
     leadDate: amsterdamDate(o.createdAt),
     stageChangeDate: amsterdamDate(o.lastStageChangeAt ?? o.createdAt),
     won: o.status === "won",
-    deal: o.status === "won" || stage === "klant" ? "gewonnen" : o.status === "lost" || o.status === "abandoned" ? "verloren" : "open",
+    deal: o.status === "won" ? "gewonnen" : o.status === "lost" || o.status === "abandoned" ? "verloren" : "open",
     dealValue: typeof o.monetaryValue === "number" ? o.monetaryValue : null,
     metaAdId: metaAdIdOf(o.attributions),
   };

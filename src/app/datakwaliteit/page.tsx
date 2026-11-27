@@ -3,6 +3,7 @@ import { Check, Minus } from "lucide-react";
 import { Card, KpiTile, PageHeader, StatusDot } from "@/components/ui";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getLatestSyncs } from "@/lib/performance";
 import { CLIENT_SELECT, STATUS_LABEL, STATUS_TONE, currentContract, formatDate, type ClientRow } from "@/lib/clients";
 import { cn } from "@/lib/utils";
 
@@ -18,41 +19,46 @@ function daysAgo(date: string): number {
 export default async function DataQualityPage() {
   await requireViewer();
   const supabase = await createClient();
-  const [{ data: clientData }, { data: leads }, { data: snaps }, { data: maps }, { data: gaps }] = await Promise.all([
+  const [{ data: clientData }, { data: quality }, syncs, { data: maps }, { data: gaps }] = await Promise.all([
     supabase.from("clients").select(CLIENT_SELECT).order("name"),
-    supabase.from("leads").select("client_id, ad_id, meta_ad_id, lead_date"),
-    supabase.from("report_snapshots").select("client_id, period_end"),
+    supabase.rpc("client_data_quality"),
+    getLatestSyncs(),
     supabase.from("stage_mappings").select("client_id, confirmed"),
     supabase.from("knowledge_items").select("client_id, title").eq("evidence", "datagat"),
   ]);
   const clients = ((clientData ?? []) as unknown as ClientRow[]).filter((c) => !c.is_demo);
 
   const rows = clients.map((c) => {
-    const l = (leads ?? []).filter((x) => x.client_id === c.id);
-    const withAd = l.filter((x) => x.meta_ad_id).length;
-    const linked = l.filter((x) => x.ad_id).length;
+    type Q = { client_id: string; leads: number; with_ad_id: number; linked_to_ad: number; stage_status_conflicts: number; clients_without_value: number };
+    const q = ((quality ?? []) as Q[]).find((x) => x.client_id === c.id);
+    const total = Number(q?.leads ?? 0), withAd = Number(q?.with_ad_id ?? 0), linked = Number(q?.linked_to_ad ?? 0);
+    const conflicts = Number(q?.stage_status_conflicts ?? 0), noValue = Number(q?.clients_without_value ?? 0);
     const m = (maps ?? []).filter((x) => x.client_id === c.id);
-    const lastLead = l.map((x) => x.lead_date as string).sort().at(-1) ?? null;
-    const lastReport = (snaps ?? []).filter((x) => x.client_id === c.id).map((x) => x.period_end as string).sort().at(-1) ?? null;
-    const lastData = [lastLead, lastReport].filter(Boolean).sort().at(-1) ?? null;
+    // Freshness from the syncs themselves: the oldest "data up to" of the connected sources.
+    const ends = syncs.filter((x) => x.client_id === c.id && ((x.source === "meta" && c.meta_ad_account_id) || (x.source === "ghl" && c.ghl_location_id))).map((x) => x.range_end as string);
+    const lastData = ends.length ? ends.sort()[0] : null;
     const contract = currentContract(c.contracts);
     const checks: Check[] = [
       { key: "meta", label: "Meta-account", ok: !!c.meta_ad_account_id },
       { key: "ghl", label: "GHL-subaccount", ok: !!c.ghl_location_id },
       { key: "contract", label: "Contract + garantiedoel", ok: !!contract && contract.guarantee_target != null },
       { key: "buyer", label: "Media buyer", ok: c.client_assignments.length > 0 },
-      { key: "leads", label: "GHL-leads in FITLY OS", ok: l.length > 0, detail: l.length ? `${l.length} leads` : undefined },
+      { key: "leads", label: "GHL-leads in FITLY OS", ok: c.ghl_location_id ? total > 0 : null, detail: total ? `${total} leads` : undefined },
       {
-        key: "adid", label: "Leads met Meta-ad-ID", ok: l.length ? withAd / l.length >= 0.9 : null,
-        detail: l.length ? `${Math.round((withAd / l.length) * 100)}% (${linked} gekoppeld aan een ad)` : undefined,
+        key: "adid", label: "Leads met Meta-ad-ID", ok: total ? withAd / total >= 0.9 : null,
+        detail: total ? `${Math.round((withAd / total) * 100)}% (${linked} gekoppeld aan een ad)` : undefined,
+      },
+      {
+        key: "consistent", label: "GHL-status klopt met fase", ok: total ? conflicts === 0 && noValue === 0 : null,
+        detail: total ? [conflicts ? `${conflicts}× klant maar afgebroken/verloren` : null, noValue ? `${noValue}× klant zonder dealwaarde` : null].filter(Boolean).join(", ") || "in orde" : undefined,
       },
       {
         key: "stages", label: "Fase-vertaling bevestigd", ok: m.length ? m.every((x) => x.confirmed) : null,
         detail: m.length ? `${m.filter((x) => x.confirmed).length}/${m.length}` : undefined,
       },
       {
-        key: "fresh", label: "Data van de laatste 7 dagen", ok: lastData ? daysAgo(lastData) <= 7 : false,
-        detail: lastData ? `laatste ${formatDate(lastData)}` : "geen data",
+        key: "fresh", label: "Data bijgewerkt (≤ 2 dagen)", ok: c.meta_ad_account_id || c.ghl_location_id ? (lastData ? daysAgo(lastData) <= 2 : false) : null,
+        detail: lastData ? `data t/m ${formatDate(lastData)}` : "nog nooit gesynchroniseerd",
       },
     ];
     const scored = checks.filter((x) => x.ok !== null);
@@ -125,7 +131,7 @@ export default async function DataQualityPage() {
         </table>
       </Card>
       <p className="mt-2 text-xs text-muted-foreground">
-        Rood = ontbreekt · streepje = nog niet te beoordelen. &ldquo;Data van de laatste 7 dagen&rdquo; wordt pas groen met de dagelijkse sync (fase 2).
+        Rood = ontbreekt · streepje = nog niet te beoordelen. &ldquo;Data bijgewerkt&rdquo; kijkt naar de laatste geslaagde Meta- en GHL-sync; die wordt groen zodra de dagelijkse sync draait.
       </p>
     </>
   );

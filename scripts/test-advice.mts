@@ -2,6 +2,7 @@
 import { adviseAd } from "../src/lib/advice.ts";
 import { parsePeriod, addDays, daysBetween, amsterdamDate } from "../src/lib/period.ts";
 import { reconcile } from "../src/lib/reconcile.ts";
+import { mapStage } from "../src/lib/stages.ts";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -58,6 +59,33 @@ check("sync: complete advertentiecijfers kloppen met account", reconcile([{ date
 check("sync: ontbrekende advertentie wordt gezien (niets opslaan)", reconcile([{ date: "2026-11-01", spend: 12.5, leads: 1 }, { date: "2026-11-02", spend: 15, leads: 1 }], acc).length === 1);
 check("sync: ontbrekende dag wordt gezien", reconcile([{ date: "2026-11-01", spend: 20, leads: 2 }], acc).length === 1);
 check("GHL-tijd 22:30 UTC is volgende dag in Amsterdam", amsterdamDate("2026-11-26T23:30:00Z") === "2026-11-27");
+
+// Every GHL stage name in use at Fitly's clients (27-11-2026) and its expected Fitly stage.
+const STAGES: [string, string][] = [
+  ["Show (nog geen klant)", "show"],
+  ["Klant 💸", "klant"],
+  ["🙏 Potentiële klanten (In de toekomst)", "follow_up"],
+  ["Potentiële klanten 🙏", "follow_up"],
+  ["Nieuwe Leads 📨", "nieuwe_lead"],
+  ["Check Reactie & Opvolgen?", "follow_up"],
+  ["Dag 0 (10 uur): follow-up 📞", "follow_up"],
+  ["Dag 1: follow-up 📞", "follow_up"],
+  ["Dag 2: follow-up📞", "follow_up"],
+  ["Geen reactie/ Menselijk Contact", "follow_up"],
+  ["Handmatige Follow-up 👤", "follow_up"],
+  ["In gesprek 💬🤖", "follow_up"],
+  ["Later Opvolgen 🙏", "follow_up"],
+  ["Startersactie", "follow_up"],
+  ["Vandaag bevestigen📲", "intake_gepland"],
+  ["Intake op locatie ingepland ✅", "intake_gepland"],
+  ["Intake ingepland ✅", "intake_gepland"],
+  ["Telefonische intake ingepland ☎️", "intake_gepland"],
+  ["No Show", "no_show"],
+  ["Afgemeld (opnieuw plannen)", "no_show"],
+  ["Niet gekwalificeerd / geïnteresseerd (long term nurture)", "niet_geinteresseerd"],
+];
+for (const [name, want] of STAGES) check(`fase "${name}" → ${want}`, mapStage(name, "open") === want, mapStage(name, "open"));
+check("status gewonnen → klant, ook in een andere fase", mapStage("Niet gekwalificeerd", "won") === "klant");
 
 if (failed) {
   console.error(`\n${failed} test(s) mislukt.`);
