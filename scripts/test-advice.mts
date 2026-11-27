@@ -87,6 +87,14 @@ const STAGES: [string, string][] = [
 for (const [name, want] of STAGES) check(`fase "${name}" → ${want}`, mapStage(name, "open") === want, mapStage(name, "open"));
 check("status gewonnen → klant, ook in een andere fase", mapStage("Niet gekwalificeerd", "won") === "klant");
 
+// proportionTest lives in a server module; test the same formula through a small copy-free import.
+const { proportionTest } = await import("../src/lib/stats.ts");
+const pBig = proportionTest(30, 100, 10, 100);
+check("battle: 30% vs 10% bij 100 leads is significant", pBig !== null && pBig < 0.05, pBig);
+const pSmall = proportionTest(3, 10, 1, 10);
+check("battle: 3/10 vs 1/10 is niet significant", pSmall !== null && pSmall > 0.05, pSmall);
+check("battle: zonder data geen oordeel", proportionTest(0, 0, 1, 10) === null);
+
 if (failed) {
   console.error(`\n${failed} test(s) mislukt.`);
   process.exit(1);

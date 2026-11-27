@@ -103,6 +103,19 @@ check("manager ziet alle evaluaties", (await asUser(M, `select id from employee_
 check("teamlid ziet alleen eigen evaluatie", (await asUser(B, `select profile_id from employee_evaluations`)).length === 1);
 check("dubbele weekupdate per klant en week geweigerd", await throws(`insert into client_updates (client_id, kind, period_start, period_end, body) values ('${BAL}','week','2026-11-16','2026-11-22','a'),('${BAL}','week','2026-11-16','2026-11-22','b')`));
 
+// Phase 4: battles are only visible to someone who may see every ad in them; search works.
+const adB = (await db.query(`select id from ads where meta_ad_id='ad1'`)).rows[0].id;
+await db.exec(`insert into ads (client_id, meta_ad_id, name, headline, body) values ('${BAL}','ad2','Ad 2','Resultaatgarantie','Vrouwen 40+ in Oisterwijk: 12 weken traject')`);
+const adB2 = (await db.query(`select id from ads where meta_ad_id='ad2'`)).rows[0].id;
+await db.exec(`insert into creative_battles (title, ad_ids) values ('Eigen', array['${adB}','${adB2}']::uuid[]), ('Gemengd', array['${adB}','${adS}']::uuid[])`);
+const seenBattles = (await asUser(B, `select title from creative_battles`)).map((r) => r.title);
+check("media buyer ziet alleen battles met eigen advertenties", seenBattles.length === 1 && seenBattles[0] === "Eigen");
+check("manager ziet alle battles", (await asUser(M, `select id from creative_battles`)).length === 2);
+const hits = await asUser(B, `select kind, title from search_knowledge('resultaatgarantie')`);
+check("zoeken vindt creative op tekst", hits.some((h) => h.kind === "creative"));
+const hidden = await asUser(B, `select kind from search_knowledge('Samson')`);
+check("zoeken toont niets van andermans klant", hidden.every((h) => h.kind !== "creative"));
+
 // Invites: a new auth user gets the invited role; an uninvited one gets no profile (and so sees nothing).
 await db.exec(`insert into invites (email, role, full_name) values ('nieuw@x.nl','media_buyer','Nieuw')`);
 await db.exec(`insert into auth.users (id) values ('00000000-0000-0000-0000-000000000009')`).catch(() => {});

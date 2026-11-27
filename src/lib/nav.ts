@@ -1,6 +1,6 @@
 import {
   Activity, Archive, BookOpen, CalendarCheck, Clapperboard, Gauge, LayoutGrid, ListChecks, MessageSquareText,
-  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck,
+  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -30,8 +30,10 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Kennis",
     items: [
+      { href: "/creatives", label: "Creatives", short: "Creatives", icon: Sparkles },
+      { href: "/benchmarks", label: "Benchmarks", short: "Benchmarks", icon: BarChart3 },
+      { href: "/kennisbank", label: "Knowledge Hub", short: "Kennis", icon: BookOpen },
       { href: "/archief", label: "Performance Archive", short: "Archief", icon: Archive },
-      { href: "/kennisbank", label: "Kennisbank", short: "Kennis", icon: BookOpen },
     ],
   },
   {
