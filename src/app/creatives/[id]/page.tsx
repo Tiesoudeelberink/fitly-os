@@ -116,10 +116,10 @@ export default async function CreativePage({ params, searchParams }: PageProps<"
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Panel title="Doelgroep" description={bdPeriod ? `Leeftijd en geslacht, ${bdPeriod}. Leads volgens Meta (GHL kent geen leeftijd).` : "Nog niet opgehaald."}>
-          {ageGender.length ? <BreakdownTable rows={ageGender} label={(b) => `${b.key1} · ${GENDER[b.key2] ?? b.key2}`} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
+          {ageGender.length ? <BreakdownTable rows={ageGender} label={(b) => `${b.key1 === "Unknown" || b.key1 === "unknown" ? "Onbekend" : b.key1} · ${GENDER[b.key2] ?? b.key2}`} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
         </Panel>
         <Panel title="Plaatsing" description={bdPeriod ? `Platform en positie, ${bdPeriod}.` : "Nog niet opgehaald."}>
-          {placement.length ? <BreakdownTable rows={placement} label={(b) => `${PLATFORM[b.key1] ?? b.key1} · ${b.key2.replaceAll("_", " ")}`} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
+          {placement.length ? <BreakdownTable rows={placement} label={(b) => (b.key1 === "unknown" ? "Onbekend" : `${PLATFORM[b.key1] ?? b.key1} · ${b.key2.replaceAll("_", " ")}`)} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
         </Panel>
       </div>
 

@@ -130,10 +130,10 @@ export default async function AnalysePage({ searchParams }: PageProps<"/creative
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Panel title="Doelgroep (leeftijd en geslacht)" description={bdRange ? `${bdRange}. Spend en leads volgens Meta; klanten zijn niet per leeftijd bekend.` : "Nog niet opgehaald."}>
-          {ageGender.length ? <BdTable rows={ageGender} total={totalBd(ageGender)} label={(b) => `${b.key1} · ${GENDER[b.key2] ?? b.key2}`} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
+          {ageGender.length ? <BdTable rows={ageGender} total={totalBd(ageGender)} label={(b) => `${b.key1 === "Unknown" || b.key1 === "unknown" ? "Onbekend" : b.key1} · ${GENDER[b.key2] ?? b.key2}`} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
         </Panel>
         <Panel title="Plaatsing (platform en positie)" description={bdRange ? `${bdRange}. Spend en leads volgens Meta.` : "Nog niet opgehaald."}>
-          {placement.length ? <BdTable rows={placement} total={totalBd(placement)} label={(b) => `${b.key1} · ${b.key2.replaceAll("_", " ")}`} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
+          {placement.length ? <BdTable rows={placement} total={totalBd(placement)} label={(b) => (b.key1 === "unknown" ? "Onbekend" : `${b.key1} · ${b.key2.replaceAll("_", " ")}`)} /> : <p className="text-sm text-muted-foreground">Geen gegevens.</p>}
         </Panel>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">Formulieranalyse (antwoorden per vraag) volgt pas als er een bron is én minstens 10 leads per antwoord, zodat niemand herleidbaar is.</p>
