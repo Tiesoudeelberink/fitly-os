@@ -36,7 +36,7 @@ export async function getFunnel(clientId: string): Promise<Funnel> {
   const supabase = await createClient();
   const [{ data: leads }, { data: snaps }, { data: mappings }] = await Promise.all([
     supabase.from("leads").select("lead_date, stage, deal_value, meta_ad_id").eq("client_id", clientId),
-    supabase.from("report_snapshots").select("period_start, metrics").eq("client_id", clientId),
+    supabase.from("report_snapshots").select("period_start, metrics").eq("client_id", clientId).eq("scope", "month"),
     supabase
       .from("stage_mappings")
       .select("ghl_stage_name, stage, confirmed")

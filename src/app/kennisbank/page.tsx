@@ -278,7 +278,7 @@ async function Knowledge({
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="rounded bg-muted px-2 py-0.5 font-medium">{KIND_LABEL[i.kind]}</span>
                 {i.evidence ? (
-                  <span className={cn("rounded px-2 py-0.5", i.evidence === "bewezen" ? "bg-good/15 text-good" : i.evidence === "hypothese" ? "bg-warn/15 text-warn" : "bg-muted")}>
+                  <span className={cn("rounded px-2 py-0.5", i.evidence === "bewezen" ? "bg-good/15 text-good" : i.evidence === "hypothese" ? "bg-warn/15 text-warn" : i.evidence === "datagat" ? "bg-bad/10 text-bad" : "bg-muted")}>
                     {EVIDENCE_LABEL[i.evidence]}
                   </span>
                 ) : null}

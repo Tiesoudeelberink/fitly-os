@@ -15,6 +15,7 @@ type Snapshot = {
   file_path: string | null;
   metrics: Metrics;
   confirmed_at: string | null;
+  scope: "month" | "total";
 };
 
 const fmt = (key: MetricKey, v: number | undefined) => {
@@ -40,11 +41,21 @@ export default async function ArchivePage({ searchParams }: PageProps<"/archief"
   const { data } = chosen
     ? await supabase
         .from("report_snapshots")
-        .select("id, period_start, period_end, source, file_path, metrics, confirmed_at")
+        .select("id, period_start, period_end, source, file_path, metrics, confirmed_at, scope")
         .eq("client_id", chosen.id)
         .order("period_start")
     : { data: [] };
-  const snapshots = (data ?? []) as Snapshot[];
+  const all = (data ?? []) as Snapshot[];
+  // Report totals are shown as a scorecard and never added to the months.
+  const reports = all.filter((s) => s.scope === "total");
+  const snapshots = all.filter((s) => s.scope === "month");
+  const { data: contractRows } = chosen
+    ? await supabase.from("contracts").select("start_date, guarantee_target").eq("client_id", chosen.id)
+    : { data: [] };
+  const targetFor = (start: string) =>
+    (contractRows ?? []).find((c) => c.start_date === start)?.guarantee_target ??
+    (contractRows ?? []).sort((a, b) => a.start_date.localeCompare(b.start_date))[0]?.guarantee_target ??
+    null;
   // Only show metric columns that at least one period knows.
   const shown = METRICS.filter((m) => snapshots.some((s) => s.metrics[m.key] !== undefined));
   const totals = Object.fromEntries(
@@ -92,11 +103,54 @@ export default async function ArchivePage({ searchParams }: PageProps<"/archief"
             ))}
           </nav>
 
+          {reports.map((r) => {
+            const m = r.metrics;
+            const target = targetFor(r.period_start);
+            const tiles: [string, string, string?][] = [
+              ["Ad spend", fmt("spend", m.spend)],
+              ["Meta-leads", fmt("meta_leads", m.meta_leads), ratio(m, "spend", "meta_leads") === null ? undefined : `CPL ${formatEuro(ratio(m, "spend", "meta_leads"))}`],
+              ["Afspraken", fmt("intakes", m.intakes), m.intakes !== undefined && m.meta_leads ? `${Math.round((m.intakes / m.meta_leads) * 100)}% van de Meta-leads` : undefined],
+              ["Shows", fmt("shows", m.shows), m.shows !== undefined && m.intakes ? `${Math.round((m.shows / m.intakes) * 100)}% van de afspraken` : undefined],
+              ["Nieuwe klanten", fmt("clients", m.clients)],
+              ["Kosten per klant", ratio(m, "spend", "clients") === null ? "N/B" : formatEuro(ratio(m, "spend", "clients"))],
+              ["Garantie-omzet", fmt("revenue", m.revenue), target && m.revenue !== undefined ? `${Math.round((m.revenue / Number(target)) * 100)}% van het doel (${formatEuro(Number(target))})` : undefined],
+            ];
+            return (
+              <Card key={r.id} className="mb-4 p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Performance Report · {formatDate(r.period_start)} – {formatDate(r.period_end)}</h2>
+                  <span className="text-xs text-muted-foreground">
+                    {SOURCE_LABEL[r.source] ?? r.source} · totaal over de hele periode
+                    {r.file_path ? (
+                      <>
+                        {" · "}
+                        <a href={`/archief/bestand/${r.id}`} className="underline" target="_blank" rel="noreferrer">PDF</a>
+                      </>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 lg:grid-cols-7">
+                  {tiles.map(([label, value, caption]) => (
+                    <div key={label}>
+                      <p className="text-xs text-muted-foreground">{label}</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+                      {caption ? <p className="text-[11px] text-muted-foreground">{caption}</p> : null}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+
           {snapshots.length === 0 ? (
+            reports.length ? (
+              <p className="text-sm text-muted-foreground">Geen maandcijfers voor deze klant: het rapport bevat alleen totalen.</p>
+            ) : (
             <EmptyState
               title={`Nog geen historie voor ${chosen?.name}`}
               reason="Importeer een Performance Report (PDF) of een CSV/Google Sheet met cijfers per periode."
             />
+            )
           ) : (
             <>
               <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

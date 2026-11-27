@@ -26,3 +26,12 @@ https://fitly-os.vercel.app (Vercel, deploy bij elke push). Inloggen alleen met 
 
 ## GHL-leads (eenmalige import, 27-11-2026)
 540 leads vanaf 1-8-2026 van 6 klanten, zonder persoonsgegevens (alleen opportunity-ID, lead-datum, fase, dealstatus, dealwaarde, Meta-ad-ID). Fases automatisch vertaald (tabel `stage_mappings`, nog te bevestigen). Klantdatum = laatste fasewissel naar Klant (benadering). Dagelijkse sync volgt in fase 2.
+
+## Performance Reports (27-11-2026)
+11 rapporten verwerkt: Balans, Momentum met Mike, Formclub, JVW Fitness, Bold Performance (Fysio en PT), Geniaal FIT, PTF by Joep, RiotReps, More Gym, Medisch Fitness De Keizer.
+- Per rapport een totaal-scorecard (scope `total`): spend, Meta-leads, afspraken, shows, klanten, garantie-omzet.
+- Maandcijfers (spend, klanten) alleen waar de maanden optellen tot het totaal: Balans, PTF by Joep, De Keizer. Voor Balans vervangen ze de maandcijfers uit het prototype (rapport begint eerder: 21-8).
+- Contract traject 1 per klant (trajectprijs €5.500 + adbudget €1.500 = doel €7.000, zoals in de rapporten).
+- 66 learnings in de kennisbank, met bewijsniveau uit het rapport (bewezen, mogelijke verklaring, hypothese, datagat).
+- 9 nieuwe klanten toegevoegd met status "actief" (te bevestigen). Meta-account gekoppeld waar de naam eenduidig was; Bold Performance (Fysio en PT) delen een account en zijn nog niet gekoppeld.
+- De PDF-bestanden zelf staan nog niet in de opslag (upload vanuit deze omgeving geblokkeerd); te uploaden via Archief → Importeren.

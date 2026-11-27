@@ -8,12 +8,13 @@ export const KIND_LABEL: Record<Kind, string> = {
   funnel: "Funnel",
 };
 
-export const EVIDENCE = ["bewezen", "mogelijke_verklaring", "hypothese"] as const;
+export const EVIDENCE = ["bewezen", "mogelijke_verklaring", "hypothese", "datagat"] as const;
 export type Evidence = (typeof EVIDENCE)[number];
 export const EVIDENCE_LABEL: Record<Evidence, string> = {
   bewezen: "Bewezen met data",
   mogelijke_verklaring: "Mogelijke verklaring",
   hypothese: "Hypothese",
+  datagat: "Datagat",
 };
 
 /** First line of an ad text, used to group ads that carry the same message. */

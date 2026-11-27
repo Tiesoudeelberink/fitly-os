@@ -21,12 +21,13 @@ const rowSchema = z.object({
 });
 
 /** Existing snapshots of other sources that overlap a period: importing would count it twice. */
-async function conflictsFor(clientId: string, source: string, periods: { start: string; end: string }[]) {
+async function conflictsFor(clientId: string, source: string, scope: "month" | "total", periods: { start: string; end: string }[]) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("report_snapshots")
     .select("period_start, period_end, source")
-    .eq("client_id", clientId);
+    .eq("client_id", clientId)
+    .eq("scope", scope);
   const others = (data ?? []).filter((s) => s.source !== source);
   return periods.filter((p) => others.some((o) => overlaps(p, { start: o.period_start, end: o.period_end })));
 }
@@ -42,13 +43,14 @@ export async function importCsvAction(input: {
   if (!parsed.success) return { error: "De rijen zijn ongeldig. Controleer periode en getallen." };
   const rows = parsed.data;
 
-  const blocked = await conflictsFor(clientId, "csv", rows);
+  const blocked = await conflictsFor(clientId, "csv", "month", rows);
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("report_snapshots")
     .select("period_start, period_end")
     .eq("client_id", clientId)
-    .eq("source", "csv");
+    .eq("source", "csv")
+    .eq("scope", "month");
   const seen = new Set((existing ?? []).map((e) => `${e.period_start}|${e.period_end}`));
   const toInsert = [];
   let duplicates = 0;
@@ -65,6 +67,7 @@ export async function importCsvAction(input: {
       period_start: r.start,
       period_end: r.end,
       source: "csv",
+      scope: "month",
       metrics: r.metrics,
       confirmed_by: viewer.userId,
       confirmed_at: new Date().toISOString(),
@@ -112,7 +115,7 @@ export async function savePdfSnapshotAction(_prev: PdfState, form: FormData): Pr
   }
   if (Object.keys(metrics).length === 0) return { error: "Vul minstens één cijfer uit het rapport in." };
 
-  const blocked = await conflictsFor(clientId.data, "performance_report_pdf", [{ start, end }]);
+  const blocked = await conflictsFor(clientId.data, "performance_report_pdf", "total", [{ start, end }]);
   if (blocked.length) return { error: "Voor deze periode staat al data uit een andere bron. Dat zou dubbel tellen." };
 
   let filePath: string | null = null;
@@ -132,6 +135,7 @@ export async function savePdfSnapshotAction(_prev: PdfState, form: FormData): Pr
     period_start: start,
     period_end: end,
     source: "performance_report_pdf",
+    scope: "total",
     file_path: filePath,
     metrics,
     confirmed_by: viewer.userId,
