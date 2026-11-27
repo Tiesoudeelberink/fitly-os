@@ -95,6 +95,19 @@ const pSmall = proportionTest(3, 10, 1, 10);
 check("battle: 3/10 vs 1/10 is niet significant", pSmall !== null && pSmall > 0.05, pSmall);
 check("battle: zonder data geen oordeel", proportionTest(0, 0, 1, 10) === null);
 
+// Risk signals and decision evaluation (phase 5).
+const { assessRisk, evaluateDecision } = await import("../src/lib/risk.ts");
+const rb = { today: "2026-11-27", contractEnd: "2027-06-01", renewal: null, lastCheckin: { date: "2026-11-20", score: 9 }, lastUpdateSent: "2026-11-24", overdueTasks: 0, now: { spend: 900, metaLeads: 40, clients: 4 }, prev: { spend: 900, metaLeads: 40, clients: 4 }, ghlKnown: true, highAlerts: [] };
+check("risico: gezonde klant heeft geen risico", assessRisk(rb).level === "geen", assessRisk(rb));
+check("risico: contract over 20 dagen zonder verlenging telt", assessRisk({ ...rb, contractEnd: "2026-12-17" }).score === 3);
+check("risico: verlengd contract telt niet", assessRisk({ ...rb, contractEnd: "2026-12-17", renewal: "verlengd" }).score === 0);
+check("risico: lage score + leaddaling = hoog", assessRisk({ ...rb, lastCheckin: { date: "2026-11-20", score: 5 }, now: { spend: 900, metaLeads: 15, clients: 2 } }).level === "hoog");
+check("risico: onbekende Meta-data geeft een datagat, geen punten", (() => { const r = assessRisk({ ...rb, now: null }); return r.score === 0 && r.gaps.length === 1; })());
+check("risico: weinig leads = geen CPL-signaal", assessRisk({ ...rb, now: { spend: 300, metaLeads: 3, clients: 0 }, prev: { spend: 100, metaLeads: 4, clients: 0 } }).reasons.every((r) => r.kind !== "performance"));
+check("beslissing: te weinig data", evaluateDecision({ spend: 40, metaLeads: 2 }, { spend: 50, metaLeads: 3 }).verdict === "te_weinig_data");
+check("beslissing: CPL 20 → 12 is beter", evaluateDecision({ spend: 400, metaLeads: 20 }, { spend: 360, metaLeads: 30 }).verdict === "beter");
+check("beslissing: CPL 20 → 30 is slechter", evaluateDecision({ spend: 400, metaLeads: 20 }, { spend: 450, metaLeads: 15 }).verdict === "slechter");
+
 if (failed) {
   console.error(`\n${failed} test(s) mislukt.`);
   process.exit(1);

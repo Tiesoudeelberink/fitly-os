@@ -1,3 +1,4 @@
+import { aiConfigured } from "@/lib/ai";
 import { CheckCircle2, CircleDashed } from "lucide-react";
 import { Card, Panel, PageHeader, StatusDot } from "@/components/ui";
 import { SyncControls } from "@/components/sync-controls";
@@ -57,6 +58,19 @@ const PHASES: { title: string; items: { name: string; done: boolean }[] }[] = [
       { name: "Benchmarks per klanttype en eerste 3 maanden vs. daarna", done: true },
       { name: "Doorzoekbare Knowledge Hub", done: true },
       { name: "Formulieranalyse en AI-setterflows (nog geen databron)", done: false },
+    ],
+  },
+  {
+    title: "Fase 5 – Fitly AI & Automation",
+    items: [
+      { name: "Fitly AI: accountanalyse, creative-briefing, filmdag, verlengings- en salesplan, vrije vraag", done: true },
+      { name: "Bewijsniveau per inzicht (bewezen, mogelijke verklaring, hypothese) en datagaten", done: true },
+      { name: "AI-acties omzetten in taken en learnings (altijd door het team)", done: true },
+      { name: "Risicosignalen per klant: behoud, performance en operatie", done: true },
+      { name: "Beslissingsevaluatie: 14 dagen voor en na elke beslissing", done: true },
+      { name: "Managementdashboard: teamcapaciteit en klanteconomie", done: true },
+      { name: "Automatische conceptupdates elke maandag (nooit automatisch verstuurd)", done: true },
+      { name: "Fitly AI actief (klaar; start zodra ANTHROPIC_API_KEY in Vercel staat)", done: aiConfigured() },
     ],
   },
 ];

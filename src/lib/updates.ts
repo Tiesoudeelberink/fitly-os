@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/period";
 import { DECISION_LABEL, type Decision } from "@/lib/advice";
 
@@ -31,8 +31,9 @@ const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
  * Drafts a WhatsApp update from stored data only. Where the app knows nothing, it leaves a clear
  * placeholder in [brackets] for the media buyer to fill in; it never invents results or work.
  */
-export async function draftUpdate(clientId: string, kind: "week" | "maand", start: string, end: string) {
-  const supabase = await createClient();
+export async function draftUpdate(clientId: string, kind: "week" | "maand", start: string, end: string, opts: { system?: boolean } = {}) {
+  // The weekly cron has no signed-in user and uses the server key; pages use the viewer's own access.
+  const supabase = opts.system ? createAdminClient() : await createClient();
   const [{ data: client }, { data: stats }, { data: funnel }, { data: syncs }, { data: log }, { data: tasks }] = await Promise.all([
     supabase.from("clients").select("name, ghl_location_id, meta_ad_account_id").eq("id", clientId).single(),
     supabase.rpc("ad_period_stats", { p_since: start, p_until: end, p_client: clientId }),

@@ -1,6 +1,6 @@
 import {
   Activity, Archive, BookOpen, CalendarCheck, Clapperboard, Gauge, LayoutGrid, ListChecks, MessageSquareText,
-  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3,
+  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Siren, Scale, Briefcase,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -15,6 +15,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
       { href: "/taken", label: "Taken", short: "Taken", icon: ListChecks },
       { href: "/updates", label: "Klantupdates", short: "Updates", icon: MessageSquareText },
+      { href: "/ai", label: "Fitly AI", short: "AI", icon: Bot },
     ],
   },
   {
@@ -24,7 +25,9 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/garanties", label: "Garanties & contracten", short: "Garanties", icon: BadgeCheck },
       { href: "/sales", label: "Sales & funnel", short: "Sales", icon: TrendingUp },
       { href: "/content", label: "Content & filmdagen", short: "Content", icon: Clapperboard },
+      { href: "/risico", label: "Risicosignalen", short: "Risico", icon: Siren },
       { href: "/logboek", label: "Logboek", short: "Logboek", icon: NotebookPen },
+      { href: "/beslissingen", label: "Beslissingsevaluatie", short: "Beslissingen", icon: Scale },
     ],
   },
   {
@@ -39,6 +42,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Beheer",
     items: [
+      { href: "/management", label: "Management", short: "Management", icon: Briefcase, managerOnly: true },
       { href: "/team", label: "Team", short: "Team", icon: UsersRound, managerOnly: true },
       { href: "/datakwaliteit", label: "Datakwaliteit", short: "Data", icon: ShieldCheck },
       { href: "/", label: "Systeemstatus", short: "Status", icon: Activity },

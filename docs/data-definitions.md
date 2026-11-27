@@ -108,3 +108,9 @@ Geen spend > 2 dagen bij een actieve klant; contract afgelopen of < 21 dagen; on
 | Battle-toets | tweezijdige toets op twee proporties (lead → klant, link-CTR); significant bij p < 0,05 |
 | Benchmark | per klanttype gepoold (totaal/totaal) én mediaan per klant; < 3 klanten = indicatief |
 | Eerste 3 maanden | maanden sinds eerste spend; alleen klanten van wie de start (eerste spend én contract) na het begin van de data ligt |
+
+## Fase 5
+- **Fitly AI**: ziet alleen geaggregeerde cijfers (lifetime, laatste 30 dagen, 30 dagen ervoor, per leadmaand), contract, creatives, logboek, taken, roadmap, tevredenheid, contentvoorraad en learnings, via de rechten van de gebruiker. Bewijsniveau: *bewezen* = direct zichtbaar in de cijfers én boven de testdrempel (€100 spend of 8 leads); *mogelijke verklaring* = redelijke uitleg van een bewezen patroon; *hypothese* = nog te testen. AI wijzigt niets en verstuurt niets.
+- **Risicoscore** (punten): contract afgelopen of binnen 30 dagen zonder verlenging +3 (31–60 dagen, gesprek niet gestart +1), verlenging "stopt" +3; tevredenheid ≤ 6 +2, = 7 +1, check ouder dan 45 dagen +1; geen verstuurde update in 14 dagen +1; taken te laat +1 (≥ 3: +2); Meta-leads −40% (vorige periode ≥ 8) +2; CPL +30% (beide ≥ 8 leads) +1; ≥ €300 spend en 0 klanten terwijl de vorige periode wel klanten had +2; urgente signalen +2 (max. 2). Hoog ≥ 5, let op ≥ 3.
+- **Beslissingsevaluatie**: 14 dagen vóór (d−14 t/m d−1) vs. 14 dagen na (d+1 t/m d+14). CPL −15% of beter = "lager", +15% of meer = "hoger". Te weinig data als beide vensters < 8 leads en < €100 spend. Klanten worden niet vergeleken (te kort venster).
+- **Contractwaarde per maand** = contractwaarde / looptijd in maanden, alleen voor lopende contracten met einddatum. Geen ontvangen omzet; marge onbekend zolang kosten niet zijn vastgelegd.

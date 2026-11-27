@@ -72,3 +72,21 @@ Tests: 41 schema/RLS-checks, advies, periodes, sync-controle en alle 21 fasename
 - Pagina's: Creatives (bibliotheek, Hall of Fame, ranking), creative-detail (advies, per dag, doelgroep, plaatsing, tags, Drive-link), Analyse (boodschap, hook, vorm, CTA, bestemming, tags, doelgroep, plaatsing), Creative Battles (toets op lead → klant en CTR), Script Testing Matrix, Benchmarks (per klanttype; eerste 3 maanden alleen voor klanten met start binnen de data), Knowledge Hub (zoeken over learnings, creatives, scripts, logboek).
 - Sync: dagelijks ook creatives, nieuwe beelden en doelgroep/plaatsing (alleen opgeslagen als ze optellen tot het accounttotaal).
 - Niet gebouwd (geen databron): formulierantwoorden (pas bij ≥ 10 leads per antwoord) en AI-setterflows.
+
+### Fase 4 – review-fixes (27-11-2026, commit dd9e8d1)
+Benchmarks: gepoold inclusief klanten zonder lead/klant (geen survivorship bias), cohort vanaf DATA_START. Battles: toets alleen op lead → klant, pas bij beide boven de testdrempel en ≥ 5 klanten en ≥ 5 niet-klanten per creative; geen CTR-toets; waarschuwing bij open leads. Sync: creative-velden vallen terug op de vorige waarde; nieuw beeld bij een nieuwe creative; doelgroepdata eerst schrijven, dan oude periode opruimen. Dealwaarde N/B als een klant geen waarde heeft. Knowledge Hub zoekt per klant en zonder demo-data.
+
+## Fase 5 – Fitly AI & Automation (27-11-2026)
+- **Fitly AI** (`/ai`): accountanalyse, creative-briefing met scripts, filmdag-voorbereiding, verlengingsplan, salesverbeterplan en vrije vraag (per klant of over alle klanten). Model `claude-opus-5-5`, gestructureerd antwoord: samenvatting, inzichten met bewijsniveau (bewezen / mogelijke verklaring / hypothese) en onderbouwing, acties, het werkstuk, datagaten. Context = alleen geaggregeerde FITLY OS-data die de gebruiker mag zien (RLS), geen persoonsgegevens van leads. Elk resultaat wordt bewaard (`ai_outputs`) met model en datadatum. Acties → taak, inzichten → learning (altijd door het team, met eigen controle van het bewijsniveau). Zonder `ANTHROPIC_API_KEY` toont de pagina een duidelijke "niet ingesteld"-melding en geen formulier.
+- **Risicosignalen** (`/risico`): regels voor behoud (contract/verlenging, tevredenheid), performance (Meta-leads en CPL 30 dagen t.o.v. de 30 dagen ervoor, boven de testdrempel; geen kosten-per-klant-vergelijking vanwege cohortvertraging) en operatie (klantupdates, taken te laat, urgente signalen). Onbekend = datagat, geen punten.
+- **Beslissingsevaluatie** (`/beslissingen`): elke beslissing/campagnewijziging uit het logboek, 14 dagen voor vs. 14 dagen na (dag zelf niet), per advertentie of account. Alleen als de opgeslagen data beide vensters dekt. Samenhang, geen bewijs.
+- **Management** (`/management`, alleen managers): teamcapaciteit per teamlid (klanten, risico's, spend, taken) en klanteconomie (contractwaarde per maand van lopende contracten; marge N/B want kosten zijn niet vastgelegd).
+- **Automatische conceptupdates**: Vercel Cron elke maandag 06:30 UTC (`/api/cron/rapporten`) maakt een conceptweekupdate per actieve klant; bestaat er al een update voor die week, dan blijft die staan. Nooit automatisch verstuurd.
+- Getest: `npm test` (+9 tests voor risico en beslissingen), lint, build, alle pagina's zonder consolefouten; AI-flow lokaal met testsleutel: validatie, context per klant en over alle klanten, nette foutmelding bij een ongeldige sleutel; cron lokaal: 15 concepten, 2e run overschrijft niets (testconcepten daarna verwijderd).
+
+## Open punten na fase 5 (voor Ties)
+- `ANTHROPIC_API_KEY` in Vercel zetten (Settings → Environment Variables) en opnieuw deployen; dan werkt Fitly AI. Zonder sleutel is AI niet live getest.
+- `META_ACCESS_TOKEN` en `GHL_AGENCY_TOKEN`/`GHL_TOKENS` in Vercel zetten, zodat de dagelijkse sync en daarmee risico's en beslissingen actueel blijven.
+- Media buyers toewijzen aan klanten (nu: alle 15 zonder media buyer), anders blijft teamcapaciteit leeg.
+- Klantstatussen en contracten bijwerken (zie open punten hierboven): veel "hoog risico" komt door afgelopen contracten bij klanten die nog op actief staan.
+- Beslissingen vastleggen in het logboek; na 14 dagen verschijnt de evaluatie.
