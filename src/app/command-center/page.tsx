@@ -143,7 +143,7 @@ function Row({ s, pq }: { s: ClientSummary; pq: string }) {
       <Td>{g ? formatCount(g.intakes) : "N/B"}</Td>
       <Td>{g ? formatCount(g.shows) : "N/B"}</Td>
       <Td strong>{g ? formatCount(g.clients) : "N/B"}</Td>
-      <Td strong>{g && s.meta ? (g.clients > 0 ? formatEuro(k.costPerClient) : s.meta.spend > 0 ? "geen klant" : "–") : "N/B"}</Td>
+      <Td strong>{g && s.meta ? (s.meta.spend <= 0 ? "–" : g.clients > 0 ? formatEuro(k.costPerClient) : "geen klant") : "N/B"}</Td>
       <Td>{g ? (g.clients === 0 ? "–" : formatEuro(g.dealValue)) : "N/B"}</Td>
       <Td>{g ? formatCount(g.openLeads) : "N/B"}</Td>
       <td className="px-4 py-3">
