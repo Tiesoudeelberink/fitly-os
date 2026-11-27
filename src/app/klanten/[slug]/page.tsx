@@ -16,6 +16,8 @@ import {
 } from "@/lib/clients";
 import { formatEuro } from "@/lib/utils";
 import { ClientForm } from "../client-form";
+import { FunnelPanel } from "@/components/funnel-panel";
+import { getFunnel } from "@/lib/funnel";
 import { ContractForm } from "../contract-form";
 import { deleteContractAction, setAssignmentAction } from "../actions";
 
@@ -31,11 +33,12 @@ export default async function ClientPage({ params }: PageProps<"/klanten/[slug]"
   const gaps = dataGaps(client);
   const contracts = [...client.contracts].sort((a, b) => b.start_date.localeCompare(a.start_date));
 
-  const [{ count: snapshotCount }, { data: buyers }] = await Promise.all([
+  const [{ count: snapshotCount }, { data: buyers }, funnel] = await Promise.all([
     supabase.from("report_snapshots").select("id", { count: "exact", head: true }).eq("client_id", client.id),
     isManager
       ? supabase.from("profiles").select("user_id, full_name, email").eq("role", "media_buyer").order("email")
       : Promise.resolve({ data: [] as { user_id: string; full_name: string | null; email: string }[] }),
+    getFunnel(client.id),
   ]);
   const assigned = new Set(client.client_assignments.map((a) => a.profile_id));
 
@@ -83,6 +86,10 @@ export default async function ClientPage({ params }: PageProps<"/klanten/[slug]"
             </ul>
           )}
         </Card>
+      </div>
+
+      <div className="mt-4">
+        <FunnelPanel funnel={funnel} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

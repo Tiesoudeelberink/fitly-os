@@ -24,7 +24,17 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klanten"
   const q = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
 
   const supabase = await createClient();
-  const { data, error } = await supabase.from("clients").select(CLIENT_SELECT).order("name");
+  const [{ data, error }, { data: leadRows }] = await Promise.all([
+    supabase.from("clients").select(CLIENT_SELECT).order("name"),
+    supabase.from("leads").select("client_id, stage"),
+  ]);
+  const leadStats = new Map<string, { leads: number; clients: number }>();
+  for (const l of leadRows ?? []) {
+    const s = leadStats.get(l.client_id) ?? { leads: 0, clients: 0 };
+    s.leads++;
+    if (l.stage === "klant") s.clients++;
+    leadStats.set(l.client_id, s);
+  }
   const all = (data ?? []) as unknown as ClientRow[];
   const counts = Object.fromEntries(
     STATUSES.map((s) => [s, all.filter((c) => c.status === s && !c.is_demo).length]),
@@ -105,6 +115,8 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klanten"
               <tr>
                 <th className="px-4 py-3 font-medium">Klant</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 text-right font-medium">Leads</th>
+                <th className="px-4 py-3 text-right font-medium">Klanten</th>
                 <th className="px-4 py-3 font-medium">Contract</th>
                 <th className="px-4 py-3 font-medium">Media buyer</th>
                 <th className="px-4 py-3 font-medium">Datagaten</th>
@@ -134,6 +146,8 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klanten"
                         {STATUS_LABEL[c.status]}
                       </span>
                     </td>
+                    <td className="px-4 py-3 text-right tabular-nums">{leadStats.get(c.id)?.leads ?? "N/B"}</td>
+                    <td className="px-4 py-3 text-right font-medium tabular-nums">{leadStats.get(c.id)?.clients ?? "N/B"}</td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {contract
                         ? `${formatDate(contract.start_date)} – ${contract.end_date ? formatDate(contract.end_date) : "lopend"}`
