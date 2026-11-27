@@ -165,7 +165,7 @@ export default async function BenchmarksPage() {
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-y border-border">
               <th className="px-5 py-2 font-medium">Maand sinds start</th>
-              {["Klanten in die maand", "Spend", "CPL", "GHL-leads", "Nieuwe klanten", "Kosten/klant"].map((h) => <th key={h} className="px-3 py-2 text-right font-medium">{h}</th>)}
+              {["Fitly-klanten in die maand", "Spend", "CPL", "GHL-leads", "Nieuwe klanten (leden)", "Kosten per nieuwe klant"].map((h) => <th key={h} className="px-3 py-2 text-right font-medium">{h}</th>)}
             </tr>
           </thead>
           <tbody>
