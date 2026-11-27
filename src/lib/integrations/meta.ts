@@ -149,3 +149,30 @@ export const AD_STATUS_LABEL: Record<string, string> = {
   IN_PROCESS: "In verwerking",
   PENDING_BILLING_INFO: "Betaalprobleem",
 };
+
+import type { AccountDay } from "@/lib/reconcile";
+export type { AccountDay };
+
+/** Account totals per day: the reference the per-ad rows must add up to. */
+export async function fetchAccountDaily(accountId: string, since: string, until: string): Promise<AccountDay[]> {
+  const params = new URLSearchParams({
+    level: "account",
+    time_increment: "1",
+    time_range: JSON.stringify({ since, until }),
+    fields: "spend,impressions,actions",
+    limit: "500",
+    access_token: token(),
+  });
+  let url: string | undefined = `${GRAPH}/act_${accountId}/insights?${params}`;
+  const days: AccountDay[] = [];
+  for (let page = 0; url; page++) {
+    if (page >= 20) throw new Error("Meta: te veel pagina's accounttotalen");
+    const r: { data: RawInsight[]; paging?: { next?: string } } = await get(url);
+    for (const d of r.data) {
+      days.push({ date: d.date_start, spend: Number(d.spend ?? 0), impressions: Number(d.impressions ?? 0), leads: leadsFromActions(d.actions) ?? 0 });
+    }
+    url = r.paging?.next;
+  }
+  return days;
+}
+

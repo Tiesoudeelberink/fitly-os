@@ -1,7 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
-import { AD_STATUS_LABEL, fetchAds, fetchDailyAdInsights } from "@/lib/integrations/meta";
+import { AD_STATUS_LABEL, fetchAccountDaily, fetchAds, fetchDailyAdInsights } from "@/lib/integrations/meta";
+import { reconcile } from "@/lib/reconcile";
 import { fetchLeads } from "@/lib/integrations/ghl";
 import { addDays, todayAmsterdam } from "@/lib/period";
 
@@ -42,7 +43,14 @@ export async function syncMeta(client: Client, since: string, until: string): Pr
   const accountId = client.meta_ad_account_id!;
   const result = await logRun(client.id, "meta", [since, until], async () => {
     const admin = createAdminClient();
-    const [ads, rows] = await Promise.all([fetchAds(accountId), fetchDailyAdInsights(accountId, since, until)]);
+    const [ads, rows, account] = await Promise.all([
+      fetchAds(accountId),
+      fetchDailyAdInsights(accountId, since, until),
+      fetchAccountDaily(accountId, since, until),
+    ]);
+    // Per-ad data must add up to Meta's own account totals, day by day; otherwise store nothing.
+    const off = reconcile(rows, account);
+    if (off.length) throw new Error(`Advertentiecijfers tellen niet op tot het accounttotaal (${off.length} dagen), niets opgeslagen. ${off.slice(0, 3).join("; ")}`);
 
     const campaigns = new Map<string, string>();
     for (const a of ads) if (a.campaignId) campaigns.set(a.campaignId, a.campaignName ?? "Onbekende campagne");

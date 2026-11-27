@@ -1,6 +1,7 @@
 // Checks the decision rules and the period parser. Run: npm run test:advice
 import { adviseAd } from "../src/lib/advice.ts";
-import { parsePeriod, addDays, daysBetween } from "../src/lib/period.ts";
+import { parsePeriod, addDays, daysBetween, amsterdamDate } from "../src/lib/period.ts";
+import { reconcile } from "../src/lib/reconcile.ts";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -51,6 +52,12 @@ p = parsePeriod({ periode: "vandaag" }, today);
 check("vandaag", p.since === today, p);
 check("addDays over maandgrens", addDays("2026-11-30", 1) === "2026-12-01");
 check("daysBetween", daysBetween("2026-11-01", "2026-11-27") === 26);
+
+const acc = [{ date: "2026-11-01", spend: 20, impressions: 1000, leads: 2 }, { date: "2026-11-02", spend: 15, impressions: 800, leads: 1 }];
+check("sync: complete advertentiecijfers kloppen met account", reconcile([{ date: "2026-11-01", spend: 12.5, leads: 1 }, { date: "2026-11-01", spend: 7.5, leads: 1 }, { date: "2026-11-02", spend: 15, leads: 1 }], acc).length === 0);
+check("sync: ontbrekende advertentie wordt gezien (niets opslaan)", reconcile([{ date: "2026-11-01", spend: 12.5, leads: 1 }, { date: "2026-11-02", spend: 15, leads: 1 }], acc).length === 1);
+check("sync: ontbrekende dag wordt gezien", reconcile([{ date: "2026-11-01", spend: 20, leads: 2 }], acc).length === 1);
+check("GHL-tijd 22:30 UTC is volgende dag in Amsterdam", amsterdamDate("2026-11-26T23:30:00Z") === "2026-11-27");
 
 if (failed) {
   console.error(`\n${failed} test(s) mislukt.`);
