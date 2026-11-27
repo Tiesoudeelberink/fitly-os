@@ -7,15 +7,15 @@ import { Activity, Archive, BookOpen, ShieldCheck, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type NavItem = { href: string; label: string; icon: LucideIcon };
+type NavItem = { href: string; label: string; short: string; icon: LucideIcon };
 
 /** Only pages that exist and work are listed; later phases add their own items. */
 const NAV: NavItem[] = [
-  { href: "/klanten", label: "Klanten", icon: Users },
-  { href: "/archief", label: "Performance Archive", icon: Archive },
-  { href: "/kennisbank", label: "Kennisbank", icon: BookOpen },
-  { href: "/datakwaliteit", label: "Datakwaliteit", icon: ShieldCheck },
-  { href: "/", label: "Systeemstatus", icon: Activity },
+  { href: "/klanten", label: "Klanten", short: "Klanten", icon: Users },
+  { href: "/archief", label: "Performance Archive", short: "Archief", icon: Archive },
+  { href: "/kennisbank", label: "Kennisbank", short: "Kennis", icon: BookOpen },
+  { href: "/datakwaliteit", label: "Datakwaliteit", short: "Data", icon: ShieldCheck },
+  { href: "/", label: "Systeemstatus", short: "Status", icon: Activity },
 ];
 
 export function AppShell({
@@ -26,6 +26,8 @@ export function AppShell({
   account?: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname.startsWith(href);
   if (pathname === "/login") return <main className="px-5">{children}</main>;
   return (
     <div className="flex min-h-screen">
@@ -44,10 +46,7 @@ export function AppShell({
         </Link>
         <nav className="space-y-0.5">
           {NAV.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+            const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
@@ -69,22 +68,39 @@ export function AppShell({
         <div className="mt-auto">{account}</div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-4 overflow-x-auto border-b border-border px-4 md:hidden">
+        <header className="flex h-14 items-center gap-2 bg-sidebar px-4 md:hidden">
           <Image
-            src="/brand/fitly-wordmark-dark-text.png"
+            src="/brand/fitly-wordmark-white-text.png"
             alt="Fitly"
             width={92}
             height={16}
           />
-          {NAV.map((item) => (
-            <Link key={item.href} href={item.href} className="whitespace-nowrap text-sm text-muted-foreground">
-              {item.label}
-            </Link>
-          ))}
+          <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-brand-foreground">
+            OS
+          </span>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 p-5 md:p-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 p-5 pb-24 md:p-8">
           {children}
         </main>
+        {/* Mobile: app-style tab bar at the bottom. */}
+        <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-white/10 bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
+          {NAV.map((item) => {
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex flex-col items-center gap-1 py-2.5 text-[11px] text-sidebar-muted",
+                  active && "text-sidebar-foreground",
+                )}
+              >
+                <item.icon className={cn("size-5", active && "text-brand")} aria-hidden />
+                {item.short}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );
