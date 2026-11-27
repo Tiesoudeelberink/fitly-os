@@ -1,12 +1,13 @@
 import { KpiTile, Panel } from "@/components/ui";
 import { STAGE_LABEL, type Funnel } from "@/lib/funnel";
 import { formatEuro } from "@/lib/utils";
+import { confirmStageMappingsAction } from "@/app/klanten/actions";
 
 const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const pct = (a: number, b: number) => (b === 0 ? "N/B" : `${Math.round((a / b) * 100)}%`);
 
-export function FunnelPanel({ funnel }: { funnel: Funnel }) {
+export function FunnelPanel({ funnel, clientId, isManager }: { funnel: Funnel; clientId: string; isManager: boolean }) {
   if (!funnel) {
     return (
       <Panel title="Funnel uit GoHighLevel" description="Nog geen GHL-leads voor deze klant in FITLY OS.">
@@ -87,9 +88,13 @@ export function FunnelPanel({ funnel }: { funnel: Funnel }) {
 
       <details className="mt-5 rounded-lg border border-border p-4">
         <summary className="cursor-pointer text-sm font-medium">Hoe GHL-fases zijn vertaald ({funnel.mappings.length})</summary>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Automatisch vertaald op naam, nog niet door jou bevestigd. Klopt een vertaling niet, laat het weten: dan rekenen alle cijfers opnieuw.
-        </p>
+        {funnel.mappings.every((m) => m.confirmed) ? (
+          <p className="mt-2 text-xs text-good">Bevestigd.</p>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Automatisch vertaald op naam, nog niet bevestigd. Klopt een vertaling niet, laat het weten: dan rekenen alle cijfers opnieuw.
+          </p>
+        )}
         <table className="mt-3 w-full text-sm">
           <tbody className="divide-y divide-border">
             {funnel.mappings.map((m) => (
@@ -100,6 +105,14 @@ export function FunnelPanel({ funnel }: { funnel: Funnel }) {
             ))}
           </tbody>
         </table>
+        {isManager && !funnel.mappings.every((m) => m.confirmed) ? (
+          <form action={confirmStageMappingsAction} className="mt-3">
+            <input type="hidden" name="client_id" value={clientId} />
+            <button type="submit" className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">
+              Vertaling klopt, bevestigen
+            </button>
+          </form>
+        ) : null}
       </details>
     </Panel>
   );

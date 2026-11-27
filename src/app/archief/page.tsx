@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { METRICS, SOURCE_LABEL, type MetricKey, type Metrics } from "@/lib/archive";
 import { formatDate } from "@/lib/clients";
 import { cn, formatCount, formatEuro } from "@/lib/utils";
+import { AttachPdf } from "./attach-pdf";
 
 type Snapshot = {
   id: string;
@@ -129,6 +130,11 @@ export default async function ArchivePage({ searchParams }: PageProps<"/archief"
                     ) : null}
                   </span>
                 </div>
+                {!r.file_path && viewer.role === "manager" ? (
+                  <div className="mt-2">
+                    <AttachPdf id={r.id} />
+                  </div>
+                ) : null}
                 <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 lg:grid-cols-7">
                   {tiles.map(([label, value, caption]) => (
                     <div key={label}>

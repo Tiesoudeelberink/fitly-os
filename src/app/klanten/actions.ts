@@ -129,3 +129,13 @@ export async function setAssignmentAction(form: FormData): Promise<void> {
   else await supabase.from("client_assignments").delete().eq("client_id", clientId).eq("profile_id", profileId);
   revalidatePath("/klanten", "layout");
 }
+
+/** The manager confirms that the automatic GHL stage translation for this client is right. */
+export async function confirmStageMappingsAction(form: FormData): Promise<void> {
+  await requireManager();
+  const clientId = z.string().uuid().parse(form.get("client_id"));
+  const supabase = await createClient();
+  await supabase.from("stage_mappings").update({ confirmed: true }).eq("client_id", clientId);
+  revalidatePath("/klanten", "layout");
+  revalidatePath("/datakwaliteit");
+}

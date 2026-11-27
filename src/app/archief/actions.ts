@@ -148,3 +148,35 @@ export async function savePdfSnapshotAction(_prev: PdfState, form: FormData): Pr
   revalidatePath("/archief");
   return { ok: true };
 }
+
+export type AttachState = { error?: string; ok?: boolean };
+
+/** Adds the PDF file to a report snapshot that has none yet. */
+export async function attachReportPdfAction(_prev: AttachState, form: FormData): Promise<AttachState> {
+  await requireManager();
+  const id = z.string().uuid().safeParse(form.get("id"));
+  const file = form.get("file");
+  if (!id.success) return { error: "Onbekend rapport." };
+  if (!(file instanceof File) || file.size === 0) return { error: "Kies een PDF." };
+  if (file.type !== "application/pdf") return { error: "Alleen PDF-bestanden." };
+  if (file.size > 4 * 1024 * 1024) return { error: "PDF is groter dan 4 MB." };
+  const supabase = await createClient();
+  const { data: snap } = await supabase
+    .from("report_snapshots")
+    .select("client_id, period_start, period_end, file_path")
+    .eq("id", id.data)
+    .maybeSingle();
+  if (!snap) return { error: "Rapport niet gevonden." };
+  if (snap.file_path) return { error: "Dit rapport heeft al een PDF." };
+  const path = `${snap.client_id}/${snap.period_start}_${snap.period_end}_${crypto.randomUUID()}.pdf`;
+  const admin = createAdminClient();
+  const { error: upErr } = await admin.storage.from("reports").upload(path, file, { contentType: "application/pdf" });
+  if (upErr) return { error: "Uploaden lukte niet: " + upErr.message };
+  const { error } = await supabase.from("report_snapshots").update({ file_path: path }).eq("id", id.data);
+  if (error) {
+    await admin.storage.from("reports").remove([path]);
+    return { error: "Opslaan lukte niet." };
+  }
+  revalidatePath("/archief");
+  return { ok: true };
+}

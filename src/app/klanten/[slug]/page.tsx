@@ -89,7 +89,7 @@ export default async function ClientPage({ params }: PageProps<"/klanten/[slug]"
       </div>
 
       <div className="mt-4">
-        <FunnelPanel funnel={funnel} />
+        <FunnelPanel funnel={funnel} clientId={client.id} isManager={isManager} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

@@ -9,7 +9,8 @@ const PHASE_ONE = [
   { name: "Klantprofielen (actief, gepauzeerd, gestopt)", done: true },
   { name: "Performance Archive: import CSV, Sheets en PDF-snapshots", done: true },
   { name: "Kennisbank: scripts, creatives, campagnes, funnels, learnings", done: true },
-  { name: "Integraties voorbereid en getest (Balans, Momentum)", done: false },
+  { name: "Datakwaliteit per klant", done: true },
+  { name: "Eigen Meta- en GHL-koppeling van de app getest (Balans, Momentum)", done: false },
 ];
 
 export default async function StatusPage() {

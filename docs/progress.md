@@ -35,3 +35,6 @@ https://fitly-os.vercel.app (Vercel, deploy bij elke push). Inloggen alleen met 
 - 66 learnings in de kennisbank, met bewijsniveau uit het rapport (bewezen, mogelijke verklaring, hypothese, datagat).
 - 9 nieuwe klanten toegevoegd met status "actief" (te bevestigen). Meta-account gekoppeld waar de naam eenduidig was; Bold Performance (Fysio en PT) delen een account en zijn nog niet gekoppeld.
 - De PDF-bestanden zelf staan nog niet in de opslag (upload vanuit deze omgeving geblokkeerd); te uploaden via Archief → Importeren.
+
+## Datakwaliteit (27-11-2026)
+Pagina `/datakwaliteit`: per klant 8 controles (Meta, GHL, contract + garantie, media buyer, leads, ad-ID-dekking, fase-vertaling bevestigd, versheid) plus datagaten uit de rapporten. Managers kunnen de fase-vertaling per klant bevestigen en een PDF aan een bestaand rapport toevoegen.
