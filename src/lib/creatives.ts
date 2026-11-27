@@ -113,7 +113,7 @@ export function destinationLabel(t: string | null): string {
     case "WHATSAPP": return "WhatsApp";
     case "INSTAGRAM_DIRECT": return "Instagram DM";
     case "ON_POST": return "Bericht";
-    case null: case undefined: case "": return "Onbekend";
+    case null: case undefined: case "": case "UNDEFINED": return "Onbekend";
     default: return t.replaceAll("_", " ").toLowerCase();
   }
 }

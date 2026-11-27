@@ -101,3 +101,12 @@ Benchmarks: gepoold inclusief klanten zonder lead/klant (geen survivorship bias)
 - Management toont N/B bij gedeeltelijk bekende spend.
 - Weekconcepten alleen met cijfers als de laatste dag compleet is.
 Tests: +2 schema-tests voor de datadekking.
+
+## Softr-app "FITLY OS" (28-11-2026)
+- Nieuwe Softr-app naast de oude "Fitly"-app (die is ongemoeid). Database "FITLY OS – team" met Users, Klanten, Resultaten, Leadmaanden, Creatives, Taken, Logboek, Klantupdates, Content en Learnings.
+- Cijfers komen uit FITLY OS via `/api/export/softr` (managers; dezelfde functies als het Command Center: cohorten, datadekking, risico, advies). Ingeladen: 15 klanten, 45 resultaten (3 periodes), 17 leadmaanden, 254 creatives, 68 learnings. Gecontroleerd: totalen in Softr = export (spend €18.020,29 over de drie periodes, creatives €13.532,02 / 1.118 Meta-leads / 518 GHL-leads / 46 klanten).
+- Creatives worden geladen door een import in de Softr-app (`src/lib/fitly-import.ts`, alleen managers) uit een privé-bestand in Supabase Storage (bucket `exports`, migratie 0022) via een link die na 30 minuten verloopt. Upsert op Meta-ad-ID, dubbele/onbekende rijen worden verwijderd.
+- Taken, Logboek, Klantupdates en Content worden voortaan in Softr bijgehouden (waren leeg in FITLY OS).
+- Nog niet in Softr: Fitly AI, Benchmarks, Battles, Beslissingsevaluatie, Management, Archief, Datakwaliteit.
+- Open: automatische verversing (koppeling), en het Softr-plan na de proefperiode (3-12-2026).
+- Ook gefixt in FITLY OS: kosten per klant is onbekend (niet €0) bij €0 spend; Meta-bestemming "UNDEFINED" heet "Onbekend".
