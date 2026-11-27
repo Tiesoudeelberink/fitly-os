@@ -110,3 +110,9 @@ Tests: +2 schema-tests voor de datadekking.
 - Nog niet in Softr: Fitly AI, Benchmarks, Battles, Beslissingsevaluatie, Management, Archief, Datakwaliteit.
 - Open: automatische verversing (koppeling), en het Softr-plan na de proefperiode (3-12-2026).
 - Ook gefixt in FITLY OS: kosten per klant is onbekend (niet €0) bij €0 spend; Meta-bestemming "UNDEFINED" heet "Onbekend".
+
+## Fitly AI aanzetten (handleiding)
+1. console.anthropic.com → API Keys → Create Key (betaalmethode onder Billing nodig).
+2. Vercel → project fitly-os → Settings → Environment Variables → `ANTHROPIC_API_KEY` (Production) → Save.
+3. Nieuwe deploy nodig: Deployments → ⋯ → Redeploy, of een nieuwe push naar de branch.
+4. Controle: /ai toont het aanvraagformulier in plaats van "niet ingesteld"; Systeemstatus vinkt "Fitly AI actief" aan.
