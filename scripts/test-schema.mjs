@@ -129,5 +129,17 @@ check("niet-uitgenodigde gebruiker krijgt geen profiel", (await db.query(`select
 check("zonder profiel ziet een gebruiker geen klanten", (await asUser("00000000-0000-0000-0000-000000000011", `select id from clients`)).length === 0);
 check("opslagmap voor rapporten bestaat en is privé", (await db.query(`select public from storage.buckets where id = 'reports'`)).rows[0]?.public === false);
 
+// Sync coverage: overlapping runs form one chain; a gap starts a new one (newest chain counts).
+const cid = (await db.query(`select id from clients order by slug limit 1`)).rows[0].id;
+await db.exec(`insert into sync_runs (client_id, source, kind, status, range_start, range_end, finished_at) values
+  ('${cid}', 'meta', 'handmatige_import', 'ok', '2026-08-01', '2026-11-27', now() - interval '2 day'),
+  ('${cid}', 'meta', 'api', 'ok', '2026-11-21', '2026-11-28', now() - interval '1 day')`);
+let cov = (await db.query(`select range_start::text s, range_end::text e from latest_sync_runs() where client_id = '${cid}' and source = 'meta'`)).rows[0];
+check("dekking: dagelijkse sync sluit aan op de import (1-8 t/m 28-11)", cov?.s === "2026-08-01" && cov?.e === "2026-11-28");
+await db.exec(`insert into sync_runs (client_id, source, kind, status, range_start, range_end, finished_at) values ('${cid}', 'meta', 'api', 'ok', '2026-12-10', '2026-12-17', now())`);
+cov = (await db.query(`select range_start::text s, range_end::text e from latest_sync_runs() where client_id = '${cid}' and source = 'meta'`)).rows[0];
+check("dekking: een gat breekt de keten (alleen 10-12 t/m 17-12 bekend)", cov?.s === "2026-12-10" && cov?.e === "2026-12-17");
+await db.exec(`delete from sync_runs where client_id = '${cid}'`);
+
 console.log(failed === 0 ? "\nAlle schema-tests geslaagd." : `\n${failed} test(s) mislukt.`);
 process.exit(failed === 0 ? 0 : 1);

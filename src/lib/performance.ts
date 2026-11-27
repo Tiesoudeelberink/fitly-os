@@ -133,6 +133,11 @@ export function covers(sync: SyncRow | null | undefined, period: Pick<Period, "s
   return period.since === null || sync.range_end >= period.since;
 }
 
+/** Stricter than covers(): the stored data spans the whole period (for comparisons between windows). */
+export function fullyCovers(sync: SyncRow | null | undefined, period: { since: string; until: string }): boolean {
+  return Boolean(sync?.range_start && sync.range_end && sync.range_start <= period.since && sync.range_end >= period.until);
+}
+
 /** Everything the Command Center overview needs, per client. */
 export async function getCommandCenter(period: Period, onlyClientId?: string): Promise<ClientSummary[]> {
   const supabase = await createClient();

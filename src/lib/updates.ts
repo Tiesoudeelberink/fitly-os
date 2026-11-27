@@ -66,7 +66,8 @@ export async function draftUpdate(clientId: string, kind: "week" | "maand", star
   // Numbers only when stored data covers the whole period; otherwise a placeholder, never a 0.
   type Sync = { client_id: string; source: string; range_start: string | null; range_end: string | null };
   const sync = (source: string) => ((syncs ?? []) as Sync[]).find((x) => x.client_id === clientId && x.source === source);
-  const coversAll = (x?: Sync) => Boolean(x?.range_start && x.range_end && x.range_start <= start && x.range_end >= end);
+  // The last day must be complete: data has to run past it (a sync on the last day itself is partial).
+  const coversAll = (x?: Sync) => Boolean(x?.range_start && x.range_end && x.range_start <= start && x.range_end > end);
   const metaSync = sync("meta"), ghlSync = sync("ghl");
   const metaKnown = Boolean(client?.meta_ad_account_id) && coversAll(metaSync);
   const ghlKnown = Boolean(client?.ghl_location_id) && coversAll(ghlSync);

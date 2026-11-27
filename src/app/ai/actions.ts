@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { AI_KINDS, aiConfigured, runAi, type AiKind } from "@/lib/ai";
+import { AI_DAILY_LIMIT, AI_KINDS, aiConfigured, runAi, type AiKind } from "@/lib/ai";
 import { agencyContext, clientContext } from "@/lib/ai-context";
 import { todayAmsterdam } from "@/lib/period";
 import type { ActionState } from "@/app/ops-actions";
@@ -30,6 +30,12 @@ export async function runAiAction(_: ActionState, form: FormData): Promise<Actio
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { kind, client_id, question } = parsed.data;
   const supabase = await createClient();
+  const { count } = await supabase
+    .from("ai_outputs")
+    .select("id", { count: "exact", head: true })
+    .eq("created_by", viewer.userId)
+    .gte("created_at", new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+  if ((count ?? 0) >= AI_DAILY_LIMIT) return { error: `Je hebt de limiet van ${AI_DAILY_LIMIT} aanvragen per 24 uur bereikt. Probeer het later opnieuw.` };
   if (client_id) {
     // Row-level security: a client the viewer may not see is simply not found.
     const { data } = await supabase.from("clients").select("id").eq("id", client_id).maybeSingle();

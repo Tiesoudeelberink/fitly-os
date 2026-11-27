@@ -45,8 +45,8 @@ export default async function DecisionsPage() {
     const ghl = syncs.find((s) => s.client_id === r.client_id && s.source === "ghl");
     const from = addDays(r.happened_on, -14), to = addDays(r.happened_on, 14);
     const metaBefore = Boolean(meta?.range_start && meta.range_start <= from);
-    const metaAfter = Boolean(meta?.range_end && meta.range_end >= to);
-    const ghlKnown = Boolean(clientOf.get(r.client_id)?.ghl_location_id && ghl?.range_start && ghl.range_start <= from && ghl.range_end && ghl.range_end >= to);
+    const metaAfter = Boolean(meta?.range_end && meta.range_end > to); // last day complete
+    const ghlKnown = Boolean(clientOf.get(r.client_id)?.ghl_location_id && ghl?.range_start && ghl.range_start <= from && ghl.range_end && ghl.range_end > to);
     const e = evaluateDecision({ spend: n(r.before_spend), metaLeads: n(r.before_meta_leads) }, { spend: n(r.after_spend), metaLeads: n(r.after_meta_leads) });
     const verdict: keyof typeof VERDICT = !metaBefore ? "onbekend" : !metaAfter ? "loopt" : e.verdict;
     return { r, e, verdict, metaAfter, ghlKnown };

@@ -11,6 +11,9 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 
 export const AI_MODEL = "claude-opus-5-5";
 
+/** Requests per person per day: keeps costs predictable. */
+export const AI_DAILY_LIMIT = 25;
+
 export function aiConfigured(): boolean {
   return Boolean((process.env.ANTHROPIC_API_KEY ?? "").trim());
 }
@@ -70,7 +73,7 @@ Regels:
 - Gebruik uitsluitend de feiten in de meegegeven context. Verzin nooit cijfers, resultaten, klantnamen of citaten. Ontbreekt iets, zet het in ontbrekende_data.
 - Ontbrekende data (null) is onbekend, niet nul.
 - Label elk inzicht: "bewezen" alleen als de cijfers het direct laten zien en de hoeveelheid data voldoende is (testdrempel: minstens €100 spend of 8 leads); "mogelijke_verklaring" voor een redelijke uitleg van een bewezen patroon; "hypothese" voor ideeën die nog getest moeten worden.
-- Noem bij cijfers de periode (lifetime, laatste 30 dagen) en houd er rekening mee dat recente leads nog klant kunnen worden.
+- Noem bij cijfers de periode (lifetime, laatste 30 volle dagen) en houd er rekening mee dat recente leads nog klant kunnen worden. Een leadmaand met lopende_maand is nog niet compleet.
 - Dealwaarde is geen ontvangen omzet.
 - Jij wijzigt niets in Meta of GHL en communiceert niet met klanten; je adviseert het team.
 - Schrijf in helder Nederlands, kort en concreet, zonder marketingjargon.`;
@@ -86,6 +89,10 @@ function explain(e: unknown): Error {
     if (e.status === 529 || (e.status ?? 0) >= 500) return new Error("Anthropic is tijdelijk overbelast. Probeer het over een paar minuten opnieuw.");
     return new Error(`Fitly AI kon de aanvraag niet verwerken (code ${e.status ?? "onbekend"}).`);
   }
+  if (e instanceof Anthropic.AnthropicError) {
+    console.error("Fitly AI:", e.message);
+    return new Error("Fitly AI kon de aanvraag niet afronden (time-out of verbindingsfout). Probeer het opnieuw.");
+  }
   return e instanceof Error ? e : new Error(String(e));
 }
 
@@ -97,27 +104,42 @@ export async function runAi(kind: AiKind, context: unknown, question?: string): 
   }
 }
 
+// JSON schema only (without the SDK's automatic parse): the stop reason is checked before parsing,
+// so a refusal or a cut-off answer gives a clear message instead of a parse error.
+const { type: FORMAT_TYPE, schema: FORMAT_SCHEMA } = betaZodOutputFormat(AiOutput);
+
 async function callModel(kind: AiKind, context: unknown, question?: string): Promise<AiRun> {
   if (!aiConfigured()) throw new Error("Fitly AI is niet ingesteld: zet ANTHROPIC_API_KEY in Vercel.");
-  const client = new Anthropic();
-  const response = await client.beta.messages.parse({
-    model: AI_MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    thinking: { type: "adaptive" },
-    output_config: { effort: "high", format: betaZodOutputFormat(AiOutput) },
-    system: SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `Opdracht: ${AI_KINDS[kind].task}${question ? `\n\nVraag van het team: ${question}` : ""}\n\nContext (JSON):\n${JSON.stringify(context)}`,
-      },
-    ],
-  });
+  // Stay inside Vercel's 300 s limit (page maxDuration): one retry at most, then a clear error.
+  const client = new Anthropic({ timeout: 240_000, maxRetries: 1 });
+  const response = await client.beta.messages
+    .stream({
+      model: AI_MODEL,
+      max_tokens: 32000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      thinking: { type: "adaptive" },
+      output_config: { effort: "medium", format: { type: FORMAT_TYPE, schema: FORMAT_SCHEMA } },
+      system: SYSTEM,
+      messages: [
+        {
+          role: "user",
+          content: `Opdracht: ${AI_KINDS[kind].task}${question ? `\n\nVraag van het team: ${question}` : ""}\n\nContext (JSON):\n${JSON.stringify(context)}`,
+        },
+      ],
+    })
+    .finalMessage();
   if (response.stop_reason === "refusal") throw new Error("Fitly AI weigerde dit verzoek.");
-  if (response.stop_reason === "max_tokens") throw new Error("Het antwoord werd te lang; probeer een kleinere vraag.");
-  const output = response.parsed_output;
-  if (!output) throw new Error("Fitly AI gaf geen geldig antwoord terug.");
-  return { output, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+  if (response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded")
+    throw new Error("Het antwoord werd te lang. Probeer een kleinere of specifiekere vraag.");
+  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("Fitly AI gaf geen geldig antwoord terug. Probeer het opnieuw.");
+  }
+  const parsed = AiOutput.safeParse(json);
+  if (!parsed.success) throw new Error("Fitly AI gaf een onvolledig antwoord terug. Probeer het opnieuw.");
+  return { output: parsed.data, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
 }

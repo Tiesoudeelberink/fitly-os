@@ -52,7 +52,7 @@ export function assessRisk(i: RiskInput): Risk {
   if (i.overdueTasks) add("operatie", i.overdueTasks >= 3 ? 2 : 1, `${i.overdueTasks} taak/taken over de deadline.`);
 
   // Performance (last 30 days vs the 30 days before; only above the test threshold) -----------------
-  if (!i.now || !i.prev) gaps.push("Meta-cijfers van de laatste 60 dagen niet volledig bekend: performance-risico onbekend.");
+  if (!i.now || !i.prev) gaps.push("Meta-cijfers van de laatste 60 volle dagen niet volledig opgeslagen: performance-risico onbekend.");
   else {
     const { now, prev } = i;
     if (prev.metaLeads >= 8 && now.metaLeads < prev.metaLeads * 0.6)

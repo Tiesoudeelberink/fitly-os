@@ -9,7 +9,7 @@ import { addKnowledgeAction } from "@/app/kennisbank/actions";
 import { runAiAction } from "./actions";
 import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { AI_KINDS, AI_MODEL, AiOutput, aiConfigured, type AiKind } from "@/lib/ai";
+import { AI_DAILY_LIMIT, AI_KINDS, AI_MODEL, AiOutput, aiConfigured, type AiKind } from "@/lib/ai";
 import { formatDate } from "@/lib/clients";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +21,7 @@ const LEVEL: Record<AiOutput["inzichten"][number]["niveau"], { label: string; cl
   mogelijke_verklaring: { label: "Mogelijke verklaring", className: "bg-warn/15 text-warn" },
   hypothese: { label: "Hypothese", className: "bg-muted text-muted-foreground" },
 };
+const SELECT = "id, client_id, kind, question, output, model, data_until, input_tokens, output_tokens, created_at, clients(name), profiles(full_name, email)";
 const PRIORITY = { hoog: "1", normaal: "2", laag: "3" } as const;
 
 type Row = {
@@ -51,13 +52,18 @@ export default async function AiPage({ searchParams }: PageProps<"/ai">) {
     supabase.from("clients").select("id, name").eq("is_demo", false).in("status", ["actief", "onboarding", "gepauzeerd"]).order("name"),
     supabase
       .from("ai_outputs")
-      .select("id, client_id, kind, question, output, model, data_until, input_tokens, output_tokens, created_at, clients(name), profiles(full_name, email)")
+      .select(SELECT)
       .order("created_at", { ascending: false })
       .limit(40),
   ]);
   const rows = (history ?? []) as unknown as Row[];
   const chosenId = typeof sp.resultaat === "string" ? sp.resultaat : rows[0]?.id;
-  const chosen = rows.find((r) => r.id === chosenId) ?? null;
+  // An older result (outside the list) is fetched on its own; RLS decides whether it may be read.
+  let chosen = rows.find((r) => r.id === chosenId) ?? null;
+  if (!chosen && chosenId && /^[0-9a-f-]{36}$/i.test(chosenId)) {
+    const { data: one } = await supabase.from("ai_outputs").select(SELECT).eq("id", chosenId).maybeSingle();
+    chosen = (one as unknown as Row | null) ?? null;
+  }
   const parsed = chosen ? AiOutput.safeParse(chosen.output) : null;
   const out = parsed?.success ? parsed.data : null;
   const preKlant = typeof sp.klant === "string" && (clients ?? []).some((c) => c.id === sp.klant) ? sp.klant : "";
@@ -74,7 +80,7 @@ export default async function AiPage({ searchParams }: PageProps<"/ai">) {
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           {configured ? (
-            <Panel title="Nieuwe aanvraag" description="Duurt meestal 30 tot 90 seconden. De AI ziet alleen geaggregeerde cijfers, logboek, taken en learnings: geen namen of contactgegevens van leads.">
+            <Panel title="Nieuwe aanvraag" description={`Duurt meestal 30 tot 90 seconden, maximaal ${AI_DAILY_LIMIT} aanvragen per persoon per dag. De AI krijgt geaggregeerde cijfers en de teksten uit klantnotities, logboek, taken en learnings; geen leadgegevens uit GHL. Zet daarom geen namen of contactgegevens van leads in die vrije teksten.`}>
               <ActionForm action={runAiAction} reset={false} submit="Laat Fitly AI werken">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Wat wil je?" htmlFor="kind">

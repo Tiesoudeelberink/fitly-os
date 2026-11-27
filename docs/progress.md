@@ -90,3 +90,14 @@ Benchmarks: gepoold inclusief klanten zonder lead/klant (geen survivorship bias)
 - Media buyers toewijzen aan klanten (nu: alle 15 zonder media buyer), anders blijft teamcapaciteit leeg.
 - Klantstatussen en contracten bijwerken (zie open punten hierboven): veel "hoog risico" komt door afgelopen contracten bij klanten die nog op actief staan.
 - Beslissingen vastleggen in het logboek; na 14 dagen verschijnt de evaluatie.
+
+### Fase 5 – onafhankelijke review (27-11-2026)
+14 bevindingen, alle opgelost:
+- Datadekking: `latest_sync_runs` geeft nu de aaneengesloten keten van geslaagde runs (een gat breekt de keten), niet alleen de laatste run. Zonder deze fix zou na de eerste dagelijkse sync (7 dagen terug) oudere data als onbekend gelden.
+- AI over alle klanten: alleen leesbaar voor de maker en managers.
+- Risico's en AI vergelijken alleen volle dagen en alleen vensters die volledig zijn opgeslagen. Geen dubbele punten voor een afgelopen contract.
+- AI-context: onbekend blijft onbekend (spend per maand, totalen, verlenging, creatives zonder GHL).
+- AI-aanroep: streaming, stopreden vóór het parsen gecontroleerd, time-out binnen de Vercel-limiet en een duidelijke foutmelding. Maximaal 25 aanvragen per persoon per dag.
+- Management toont N/B bij gedeeltelijk bekende spend.
+- Weekconcepten alleen met cijfers als de laatste dag compleet is.
+Tests: +2 schema-tests voor de datadekking.

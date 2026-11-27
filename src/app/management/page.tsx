@@ -28,7 +28,7 @@ export default async function ManagementPage() {
     const own = (tasks ?? []).filter((t) => t.assignee === p.user_id);
     const spend = mine.reduce((t, r) => (r.summary.meta ? t + r.summary.meta.spend : t), 0);
     return {
-      p, clients: mine.length, spend, spendKnown: mine.some((r) => r.summary.meta),
+      p, clients: mine.length, spend, spendKnown: mine.length > 0 && mine.every((r) => r.summary.meta), spendPartial: mine.filter((r) => !r.summary.meta).length,
       high: mine.filter((r) => r.risk.level === "hoog").length, mid: mine.filter((r) => r.risk.level === "middel").length,
       open: own.length, late: own.filter((t) => t.due_date && t.due_date < today).length,
     };
@@ -74,7 +74,7 @@ export default async function ManagementPage() {
                 <td className="px-3 py-2.5 text-right tabular-nums">{x.clients}</td>
                 <td className={cn("px-3 py-2.5 text-right tabular-nums", x.high && "font-semibold text-bad")}>{x.high}</td>
                 <td className={cn("px-3 py-2.5 text-right tabular-nums", x.mid && "text-warn")}>{x.mid}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{x.spendKnown ? formatEuro(x.spend) : x.clients ? "N/B" : "–"}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{x.spendKnown ? formatEuro(x.spend) : x.clients ? <span title="Niet van alle klanten zijn Meta-cijfers bekend">N/B{x.spendPartial < x.clients ? <span className="block text-[11px] text-muted-foreground">≥ {formatEuro(x.spend)}, {x.spendPartial} onbekend</span> : null}</span> : "–"}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{x.open}</td>
                 <td className={cn("px-3 py-2.5 text-right tabular-nums", x.late && "font-semibold text-bad")}>{x.late}</td>
               </tr>
