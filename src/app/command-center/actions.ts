@@ -10,7 +10,7 @@ const KINDS = ["activiteit", "campagnewijziging", "beslissing", "klantcontact"] 
 
 const logSchema = z.object({
   client_id: z.string().uuid(),
-  slug: z.string(),
+  slug: z.string().optional(),
   kind: z.enum(KINDS),
   ad_id: z.string().uuid().optional().or(z.literal("").transform(() => undefined)),
   decision: z.enum(DECISIONS).optional().or(z.literal("").transform(() => undefined)),
@@ -45,8 +45,10 @@ export async function addLogAction(_: LogState, form: FormData): Promise<LogStat
     created_by: viewer.userId,
   });
   if (error) return { error: "Opslaan mislukt: " + error.message };
-  revalidatePath(`/command-center/${v.slug}`);
-  revalidatePath(`/klanten/${v.slug}`);
+  if (v.slug) {
+    revalidatePath(`/command-center/${v.slug}`);
+    revalidatePath(`/klanten/${v.slug}`);
+  }
   revalidatePath("/logboek");
   return { ok: true };
 }

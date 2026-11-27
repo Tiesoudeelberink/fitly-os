@@ -18,7 +18,15 @@ Schema: `supabase/migrations/0001_init.sql`.
 | knowledge_items | Scripts, creatives, campagnes, funnels, learnings | — |
 | imports | Logboek van imports | — |
 | invites | Uitnodigingen: alleen uitgenodigde e-mails kunnen een account maken; rol komt uit de uitnodiging | email |
-| sync_runs | Logboek van syncs | — |
+| sync_runs | Logboek van syncs (soort: api of handmatige_import, datumbereik) | — |
+| activity_log | Media Buyer Activity Log + Campaign Change Log (soort: activiteit, campagnewijziging, beslissing, klantcontact) | — |
+| tasks | Taken met deadline, prioriteit en toewijzing | — |
+| client_updates | Week-/maandupdate per klant (concept of verstuurd) | (client_id, kind, period_start) |
+| client_checkins | Tevredenheid 1–10 per gesprek | — |
+| shoot_days, content_items | Filmdagen en contentvoorraad (idee → live) | — |
+| roadmap_items | Roadmap per klant, 3/6/12 maanden | — |
+| checklist_items | On- en offboarding per klant | (client_id, kind, position) |
+| employee_evaluations | Evaluaties (alleen managers; teamlid ziet eigen) | — |
 
 ## Fitly-stages
 `nieuwe_lead`, `follow_up`, `intake_gepland`, `show`, `klant`, `no_show`, `niet_geinteresseerd`.
@@ -44,3 +52,37 @@ Schema: `supabase/migrations/0001_init.sql`.
 
 ## Archief-metrics (report_snapshots.metrics)
 spend, impressions, clicks, meta_leads, leads, intakes, shows, clients, revenue. Ontbrekende sleutel = onbekend. Bronnen: `performance_report_pdf`, `csv`, `meta_api` (Meta API, eenmalig opgehaald 27-11-2026), `softr_prototype_meta` (Meta API-cijfers uit de eerste prototype-app, opgehaald 27-11-2026; augustus vanaf 29-8, november t/m 26-11).
+
+## Command Center (fase 2)
+| Begrip | Definitie |
+|---|---|
+| Periode | Vandaag, 7/14/30 dagen (incl. vandaag, Amsterdamse tijd), lifetime (vanaf 1-8-2026, eerste data) of eigen periode |
+| Spend, vertoningen, link-klikken, Meta-leads | Som per advertentie per dag; live boven import |
+| CPM | spend / vertoningen × 1000 |
+| CTR | link-klikken / vertoningen |
+| Frequentie | gemiddelde frequentie per dag, gewogen naar vertoningen (frequentie is niet optelbaar over dagen) |
+| GHL-cijfers in een periode | cohort: leads met leaddatum in de periode, met wat er tot nu toe van is geworden |
+| Open salestraject | lead in nieuwe lead, follow-up, intake gepland of no-show met open deal |
+| Conversietijd | mediaan dagen tussen leaddatum en klantdatum |
+| Kosten per klant (totaal) | alleen spend van klanten met GHL-data, gedeeld door hun klanten |
+
+### Advies per advertentie (suggestie, wijzigt niets)
+Op alle data van de advertentie sinds 1-8-2026, nooit alleen op CPL:
+1. Onder de testdrempel (< €100 en < 8 Meta-leads) → monitoren.
+2. Zonder GHL: alleen CPL-vergelijking met het account; nooit opschalen of pauzeren.
+3. ≥ 8 Meta-leads maar 0 in GHL met dit ad-ID → onderzoeken (tracking).
+4. Klanten: kosten per klant ≤ 80% van het account, ≥ 2 klanten en frequentie ≤ 2,5 → opschalen; ≥ 2× het account → onderzoeken; anders behouden.
+5. Geen klanten: ≥ 8 leads zonder intake → onderzoeken; spend ≥ 1,5× kosten per klant van het account → pauzeren overwegen, tenzij er nog open salestrajecten zijn (dan monitoren).
+6. Frequentie > 3 per dag of link-CTR < 0,5% (≥ 2000 vertoningen) → extra reden, maakt behouden tot onderzoeken.
+
+### Signalen
+Geen spend > 2 dagen bij een actieve klant; contract afgelopen of < 21 dagen; onder- of overbesteding (< 80% / > 115% van het adbudget naar rato van de looptijd); Meta- vs GHL-leads > 30% verschil (30 dagen); > 10% GHL-leads zonder ad-ID; frequentie > 3 (7 dagen); data ouder dan een dag.
+
+## Fase 3
+| Begrip | Definitie |
+|---|---|
+| Garantie behaald | dealwaarde van leads met fase klant en klantdatum binnen de contractperiode (GHL); geen ontvangen omzet |
+| Prognose | behaald ÷ verstreken dagen × looptijd, vanaf dag 15 |
+| Show-rate | shows ÷ (shows + no-shows): alleen afspraken die al geweest zijn |
+| Creative-moeheid | actieve advertentie, laatste 7 dagen: frequentie > 2,5 per dag of link-CTR ≥ ⅓ lager dan de 14 dagen ervoor (≥ 500 vertoningen) |
+| Klantupdate | concept uit data, logboek en open taken; ontbrekende delen staan tussen [haken]. Versturen doet een mens |

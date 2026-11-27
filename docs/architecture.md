@@ -27,5 +27,17 @@ Zie `.env.example`. Nooit echte sleutels committen.
 | Rol | Ziet | Mag wijzigen |
 |---|---|---|
 | manager | alle klanten | alles |
-| media_buyer | toegewezen klanten | eigen klanten: kennisbank, notities, plannen |
-| sales | alle klanten | niets |
+| media_buyer | toegewezen klanten | eigen klanten: kennisbank, logboek, updates, content, roadmap, checklists; taken |
+| sales | alle klanten | alleen taken |
+
+## Sync (fase 2)
+- `src/app/api/cron/sync/route.ts`, elke dag 05:00 UTC via Vercel Cron (`vercel.json`), beveiligd met `CRON_SECRET`.
+- `src/lib/sync.ts`: Meta (laatste 7 dagen per advertentie per dag, plus status en campagne van elke advertentie) en GHL (leads van de laatste 120 dagen). Schrijft als bron `live`; per advertentie en dag telt live boven een eerdere import.
+- Elke run staat in `sync_runs` (ook mislukte, met foutmelding). De Systeemstatus-pagina toont de runs, en managers kunnen daar koppelingen testen en handmatig synchroniseren zodra de sleutels er zijn.
+- Sleutels in Vercel: `META_ACCESS_TOKEN`, `GHL_AGENCY_TOKEN` of `GHL_TOKENS` (JSON: locatie-ID → token), `CRON_SECRET` (staat er).
+
+## Periodetotalen
+Database-functies (`supabase/migrations/0008`, `0009`) rekenen periodes uit met de rechten van de gebruiker (RLS blijft gelden): `ad_period_stats`, `lead_period_funnel`, `client_daily_stats`, `contract_spend`, `lead_stage_counts`.
+
+## Pagina's
+Dagelijks: Vandaag, Command Center (+ per account), Taken, Klantupdates. Klanten: Klanten (tabs Overzicht, Roadmap, On-/offboarding), Garanties & contracten, Sales & funnel, Content & filmdagen, Logboek. Kennis: Performance Archive, Kennisbank. Beheer: Team (managers), Datakwaliteit, Systeemstatus.

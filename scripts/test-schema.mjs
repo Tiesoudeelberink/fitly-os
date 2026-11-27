@@ -65,6 +65,29 @@ check("media buyer kan geen kennis toevoegen bij andermans klant", !buyerWrite);
 const ownWrite = await asUser(B, `insert into knowledge_items (kind, client_id, title) values ('learning','10000000-0000-0000-0000-000000000001','Hook werkt') returning id`);
 check("media buyer kan kennis toevoegen bij eigen klant", ownWrite.length === 1);
 
+// Phase 2: live beats import per ad and day; totals never count both.
+await db.exec(`insert into ad_stats_daily (ad_id, date, source, spend, leads) values ('${ad}','2026-11-01','import',99,3)`);
+const per = (await db.query(`select spend from ad_period_stats('2026-11-01','2026-11-01')`)).rows;
+check("live wint van import op dezelfde dag (niet dubbel geteld)", per.length === 1 && Number(per[0].spend) === 10);
+
+// Phase 3: operational tables follow the client's visibility and roles.
+const BAL = "10000000-0000-0000-0000-000000000001", SAM = "10000000-0000-0000-0000-000000000002";
+await db.exec(`insert into activity_log (client_id, kind, title) values ('${BAL}','campagnewijziging','Budget omhoog'),('${SAM}','activiteit','Nieuwe hooks')`);
+await db.exec(`insert into tasks (client_id, title) values ('${BAL}','Taak Balans'),('${SAM}','Taak Samson'),(null,'Algemene taak')`);
+check("media buyer ziet alleen logboek van eigen klant", (await asUser(B, `select id from activity_log`)).length === 1);
+check("media buyer ziet eigen en algemene taken, niet die van andere klanten", (await asUser(B, `select title from tasks`)).length === 2);
+let salesLog = false;
+try { await asUser(S, `insert into activity_log (client_id, kind, title) values ('${BAL}','activiteit','x') returning id`).then(r => { salesLog = r.length > 0; }); } catch { salesLog = false; }
+check("sales kan het logboek niet aanvullen", !salesLog);
+check("media buyer kan logboek aanvullen bij eigen klant", (await asUser(B, `insert into activity_log (client_id, kind, title) values ('${BAL}','activiteit','Hooks getest') returning id`)).length === 1);
+let buyerOther = false;
+try { await asUser(B, `insert into client_updates (client_id, kind, period_start, period_end, body) values ('${SAM}','week','2026-11-16','2026-11-22','tekst') returning id`).then(r => { buyerOther = r.length > 0; }); } catch { buyerOther = false; }
+check("media buyer kan geen update schrijven voor andermans klant", !buyerOther);
+await db.exec(`insert into employee_evaluations (profile_id, period_start, period_end, score) values ('${B}','2026-09-01','2026-11-27',8),('${S}','2026-09-01','2026-11-27',7)`);
+check("manager ziet alle evaluaties", (await asUser(M, `select id from employee_evaluations`)).length === 2);
+check("teamlid ziet alleen eigen evaluatie", (await asUser(B, `select profile_id from employee_evaluations`)).length === 1);
+check("dubbele weekupdate per klant en week geweigerd", await throws(`insert into client_updates (client_id, kind, period_start, period_end, body) values ('${BAL}','week','2026-11-16','2026-11-22','a'),('${BAL}','week','2026-11-16','2026-11-22','b')`));
+
 // Invites: a new auth user gets the invited role; an uninvited one gets no profile (and so sees nothing).
 await db.exec(`insert into invites (email, role, full_name) values ('nieuw@x.nl','media_buyer','Nieuw')`);
 await db.exec(`insert into auth.users (id) values ('00000000-0000-0000-0000-000000000009')`).catch(() => {});

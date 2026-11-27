@@ -152,16 +152,20 @@ export async function getCommandCenter(period: Period, onlyClientId?: string): P
     const active = client.status === "actief";
     const noSpendSince = active && client.meta_ad_account_id && lastSpendDate && daysBetween(lastSpendDate, today) > 2 ? lastSpendDate : null;
     const contractEnded = active && contract?.end_date && contract.end_date < today ? contract.end_date : null;
-    if (noSpendSince && contractEnded) {
-      alerts.push({ level: "hoog", text: `Waarschijnlijk gestopt: geen advertentiekosten sinds ${fmt(noSpendSince)} en het contract liep af op ${fmt(contractEnded)}. Pas de status aan of leg de verlenging vast.` });
+    const spendingNow = Boolean(client.meta_ad_account_id && lastSpendDate && !noSpendSince);
+    const neverSpent = Boolean(client.meta_ad_account_id && !lastSpendDate);
+    if (contractEnded && (noSpendSince || neverSpent)) {
+      alerts.push({ level: "hoog", text: `Waarschijnlijk gestopt: geen advertentiekosten ${noSpendSince ? `sinds ${fmt(noSpendSince)}` : "sinds 1-8-2026"} en het contract liep af op ${fmt(contractEnded)}. Pas de status aan of leg de verlenging vast.` });
+    } else if (contractEnded && spendingNow) {
+      alerts.push({ level: "hoog", text: `Contract liep af op ${fmt(contractEnded)} maar de advertenties lopen door. Leg de verlenging vast.` });
+    } else if (contractEnded) {
+      alerts.push({ level: "hoog", text: `Contract liep af op ${fmt(contractEnded)}. Leg de verlenging vast of zet de klant op gestopt.` });
     } else if (noSpendSince) {
       alerts.push({ level: "hoog", text: `Geen advertentiekosten sinds ${fmt(noSpendSince)}, terwijl de klant actief is. Loopt er iets mis, of moet de status naar gepauzeerd?` });
-    } else if (contractEnded) {
-      alerts.push({ level: "hoog", text: `Contract liep af op ${fmt(contractEnded)} maar de advertenties lopen door. Leg de verlenging vast.` });
     } else if (contract?.end_date && contract.end_date >= today && daysBetween(today, contract.end_date) <= 21) {
       alerts.push({ level: "middel", text: `Contract loopt af op ${fmt(contract.end_date)} (over ${daysBetween(today, contract.end_date)} dagen). Plan het verlengingsgesprek.` });
     }
-    if (active && client.meta_ad_account_id && !lastSpendDate) {
+    if (active && neverSpent && !contractEnded) {
       alerts.push({ level: "middel", text: "Geen advertentiekosten bekend sinds 1-8-2026." });
     }
     if (active && client.meta_ad_account_id && lastSpendDate && !noSpendSince && activeAds === 0) {

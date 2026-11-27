@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { AccountBadge } from "@/components/account-badge";
+import { getViewer } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "FITLY OS",
@@ -21,7 +22,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         {/* The shell reads the current path, which is request data on dynamic routes. */}
         <Suspense fallback={null}>
-        <AppShell
+        <Shell
           account={
             <Suspense fallback={null}>
               <AccountBadge />
@@ -33,9 +34,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           >
             {children}
           </Suspense>
-        </AppShell>
+        </Shell>
         </Suspense>
       </body>
     </html>
   );
+}
+
+/** The shell needs the role only to show manager-only menu items. */
+async function Shell(props: { children: React.ReactNode; account: React.ReactNode }) {
+  const viewer = await getViewer();
+  return <AppShell {...props} isManager={viewer?.role === "manager"} />;
 }

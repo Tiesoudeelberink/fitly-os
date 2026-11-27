@@ -34,6 +34,7 @@ export type Contract = {
   guarantee_type: string | null;
   guarantee_target: number | null;
   offer: string | null;
+  renewal_status?: "nog_niet_besproken" | "in_gesprek" | "verlengd" | "stopt" | null;
 };
 
 export type ClientRow = {

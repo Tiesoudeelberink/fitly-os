@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 /** Finishes the email-link login: trades the one-time code for a session. */
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
-  const target = new URL("/klanten", request.url);
+  const target = new URL("/vandaag", request.url);
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);

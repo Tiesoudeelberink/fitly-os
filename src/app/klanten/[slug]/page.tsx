@@ -14,16 +14,20 @@ import {
   formatDate,
   type ClientRow,
 } from "@/lib/clients";
-import { formatEuro } from "@/lib/utils";
+import { cn, formatEuro } from "@/lib/utils";
+import { todayAmsterdam } from "@/lib/period";
+import { ChecklistSection, RoadmapSection } from "./sections";
 import { ClientForm } from "../client-form";
 import { FunnelPanel } from "@/components/funnel-panel";
 import { getFunnel } from "@/lib/funnel";
 import { ContractForm } from "../contract-form";
 import { deleteContractAction, setAssignmentAction } from "../actions";
 
-export default async function ClientPage({ params }: PageProps<"/klanten/[slug]">) {
+export default async function ClientPage({ params, searchParams }: PageProps<"/klanten/[slug]">) {
   const viewer = await requireViewer();
   const { slug } = await params;
+  const sp = await searchParams;
+  const tab = sp.tab === "roadmap" || sp.tab === "onboarding" ? sp.tab : "overzicht";
   const supabase = await createClient();
   const { data } = await supabase.from("clients").select(CLIENT_SELECT).eq("slug", slug).maybeSingle();
   if (!data) notFound();
@@ -55,7 +59,27 @@ export default async function ClientPage({ params }: PageProps<"/klanten/[slug]"
           <StatusDot tone={STATUS_TONE[client.status]} />
           {STATUS_LABEL[client.status]}
         </span>
+        <Link href={`/command-center/${client.slug}`} className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm hover:bg-muted">
+          Command Center
+        </Link>
       </PageHeader>
+      <div className="mb-5 flex gap-5 border-b border-border">
+        {([["overzicht", "Overzicht"], ["roadmap", "Roadmap"], ["onboarding", "On- & offboarding"]] as const).map(([t, label]) => (
+          <Link
+            key={t}
+            href={`/klanten/${client.slug}${t === "overzicht" ? "" : `?tab=${t}`}`}
+            className={cn("border-b-2 px-1 pb-2 text-sm", tab === t ? "border-brand font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}
+          >
+            {label}
+          </Link>
+        ))}
+      </div>
+      {tab === "roadmap" ? (
+        <RoadmapSection clientId={client.id} slug={client.slug} canWrite={viewer.role !== "sales"} />
+      ) : tab === "onboarding" ? (
+        <ChecklistSection clientId={client.id} slug={client.slug} canWrite={viewer.role !== "sales"} today={todayAmsterdam()} />
+      ) : (
+      <>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-5">
@@ -235,6 +259,8 @@ export default async function ClientPage({ params }: PageProps<"/klanten/[slug]"
           </div>
         </details>
       ) : null}
+      </>
+      )}
     </>
   );
 }

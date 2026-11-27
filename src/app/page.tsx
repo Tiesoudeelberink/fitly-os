@@ -31,6 +31,20 @@ const PHASES: { title: string; items: { name: string; done: boolean }[] }[] = [
       { name: "Dagelijkse automatische sync (klaar; start zodra de sleutels in Vercel staan)", done: false },
     ],
   },
+  {
+    title: "Fase 3 – Daily Operations & Client Management",
+    items: [
+      { name: "Vandaag: signalen, taken, updates, contracten en filmdagen", done: true },
+      { name: "Taken met deadlines, prioriteit en toewijzing", done: true },
+      { name: "Week- en maandupdates, kopieerbaar voor WhatsApp", done: true },
+      { name: "Media Buyer Activity Log en Campaign Change Log", done: true },
+      { name: "Resultaatgarantie, contracten, verlengingen en tevredenheid", done: true },
+      { name: "Sales- en funnelanalyse", done: true },
+      { name: "Contentvoorraad, creative-moeheid en filmdagplanning", done: true },
+      { name: "Klantroadmaps (3, 6, 12 maanden) en on-/offboarding", done: true },
+      { name: "Team: uitnodigen, activiteit en evaluaties", done: true },
+    ],
+  },
 ];
 
 export default async function StatusPage() {
@@ -129,7 +143,7 @@ export default async function StatusPage() {
         </table>
       </Card>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
         {PHASES.map((phase) => (
           <Panel key={phase.title} title={phase.title}>
             <ul className="space-y-2.5">

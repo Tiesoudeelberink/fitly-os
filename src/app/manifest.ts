@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "FITLY OS",
     short_name: "FITLY OS",
     description: "Agency Operating System van Fitly Marketing",
-    start_url: "/klanten",
+    start_url: "/vandaag",
     display: "standalone",
     background_color: "#0a0a0a",
     theme_color: "#0a0a0a",

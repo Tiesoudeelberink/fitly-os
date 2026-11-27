@@ -16,15 +16,19 @@ export function LogForm({
   clientId,
   slug,
   today,
-  ads,
+  ads = [],
+  clients,
   defaultKind = "beslissing",
 }: {
-  clientId: string;
-  slug: string;
+  clientId?: string;
+  slug?: string;
   today: string;
-  ads: { id: string; name: string; status: string | null }[];
+  ads?: { id: string; name: string; status: string | null }[];
+  /** Without a fixed client: choose one. Decisions about an ad are made on the account page. */
+  clients?: { id: string; name: string }[];
   defaultKind?: keyof typeof KIND_LABEL;
 }) {
+  const kinds = Object.entries(KIND_LABEL).filter(([k]) => ads.length > 0 || k !== "beslissing");
   const [state, action, pending] = useActionState<LogState, FormData>(addLogAction, {});
   const [kind, setKind] = useState<string>(defaultKind);
   const ref = useRef<HTMLFormElement>(null);
@@ -33,24 +37,32 @@ export function LogForm({
   }, [state]);
   return (
     <form ref={ref} action={action} className="space-y-4">
-      <input type="hidden" name="client_id" value={clientId} />
-      <input type="hidden" name="slug" value={slug} />
+      {clientId ? <input type="hidden" name="client_id" value={clientId} /> : null}
+      <input type="hidden" name="slug" value={slug ?? ""} />
       <div className="grid gap-4 sm:grid-cols-2">
+        {clients ? (
+          <Field label="Klant" htmlFor="client_id" className="sm:col-span-2">
+            <Select id="client_id" name="client_id" required defaultValue="">
+              <option value="" disabled>Kies een klant…</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </Field>
+        ) : null}
         <Field label="Soort" htmlFor="kind">
           <Select id="kind" name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-            {Object.entries(KIND_LABEL).map(([k, v]) => (
+            {kinds.map(([k, v]) => (
               <option key={k} value={k}>{v}</option>
             ))}
           </Select>
         </Field>
-        <Field label="Advertentie" hint={kind === "beslissing" ? "Verplicht bij een beslissing" : "Optioneel"} htmlFor="ad_id">
+        {ads.length ? <Field label="Advertentie" hint={kind === "beslissing" ? "Verplicht bij een beslissing" : "Optioneel"} htmlFor="ad_id">
           <Select id="ad_id" name="ad_id" required={kind === "beslissing"} defaultValue="">
             <option value="">—</option>
             {ads.map((a) => (
               <option key={a.id} value={a.id}>{a.name}{a.status === "Actief" ? "" : ` (${(a.status ?? "").toLowerCase()})`}</option>
             ))}
           </Select>
-        </Field>
+        </Field> : null}
         {kind === "beslissing" ? (
           <Field label="Beslissing" htmlFor="decision">
             <Select id="decision" name="decision" required defaultValue="">
