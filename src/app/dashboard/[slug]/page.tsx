@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft, Building2, CalendarDays, Clock, Database, History, MapPin, RefreshCw, Siren, UserRound, X } from "lucide-react";
 import { requireViewer } from "@/lib/auth";
 import { getClientDashboard, type ClientDashboard } from "@/lib/client-dashboard";
@@ -10,13 +10,14 @@ import { DECISION_LABEL } from "@/lib/advice";
 import { bookingRate, change, closingRate, showRate } from "@/lib/kpi";
 import { cn } from "@/lib/utils";
 import { KpiTrend } from "@/components/kpi-trend";
-import { setCreativeLinkAction } from "@/app/dashboard/actions";
+import { setCreativeLinkAction, setPlanStatusAction } from "@/app/dashboard/actions";
+import { PlanForm } from "@/components/plan-form";
 import { Bar, Briefing, BottleneckBox, Chip, DCard, Delta, FunnelSteps, Kpi, PanelLink, Row, icons } from "@/components/client-dashboard";
 
 /**
  * Master Client Dashboard: one page per client with the business progress, the decision of the day,
  * performance and sales, creatives and the plan ahead. Details open in a side panel on the same page.
- * Pilot: managers only, until the dashboard replaces the account page.
+ * Open to the whole team; row-level security decides which clients a media buyer sees. Sales reads only.
  */
 
 const eur = (v: number | null | undefined, dec = false) =>
@@ -41,6 +42,7 @@ const PANELS = {
   contract: "Contractgegevens",
   updates: "Wekelijkse klantupdates",
   koppelingen: "Video ↔ advertentie koppelen",
+  plannen: "Strategie 30 dagen en volgende test",
 } as const;
 type PanelKey = keyof typeof PANELS;
 
@@ -50,8 +52,6 @@ type CreativeFilter = keyof typeof CREATIVE_FILTERS;
 export default async function ClientDashboardPage({ params, searchParams }: PageProps<"/dashboard/[slug]">) {
   const viewer = await requireViewer();
   const { slug } = await params;
-  // Pilot: only managers see the new dashboard; the team keeps the account page until it is approved.
-  if (viewer.role !== "manager") redirect(`/command-center/${slug}`);
   const sp = await searchParams;
   const d = await getClientDashboard(slug, sp);
   if (!d) notFound();
@@ -136,7 +136,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight">{d.client.name}</h1>
-            <span className="rounded-md bg-ai-soft px-2 py-0.5 text-[11px] font-semibold text-ai">Pilot</span>
+            
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Chip icon={Building2}>{d.client.type ? TYPE_LABEL[d.client.type] : "Branche onbekend"}</Chip>
@@ -221,7 +221,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
           <Briefing items={items} />
         </DCard>
         <DCard title="Grootste knelpunt" icon={icons.Gauge} className="lg:col-span-2"><BottleneckBox b={b} /></DCard>
-        <DCard title="Volgende test" icon={icons.FlaskConical} className="lg:col-span-2">
+        <DCard title="Volgende test" icon={icons.FlaskConical} className="lg:col-span-2" action={<Link scroll={false} href={href({ paneel: "plannen" })} className="text-muted-foreground hover:text-foreground">{nextTest ? "Bekijk" : "Vastleggen"}</Link>}>
           {nextTest ? (
             <div className="rounded-xl bg-good/10 px-3 py-4 text-center">
               <p className="font-semibold">{nextTest.title}</p>
@@ -371,7 +371,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
             <p>{d.shootDays.length ? date((d.shootDays[0] as { shoot_date: string }).shoot_date) : "geen filmdag geregistreerd"}</p>
           </div>
         </DCard>
-        <DCard title="Komende 30 dagen" icon={icons.CalendarClock} className="lg:col-span-3">
+        <DCard title="Komende 30 dagen" icon={icons.CalendarClock} className="lg:col-span-3" action={<Link scroll={false} href={href({ paneel: "plannen" })} className="text-muted-foreground hover:text-foreground">{strategy.length ? "Bewerken" : "Vastleggen"}</Link>}>
           {gq.target !== null && gq.remaining !== null ? (
             <div className={cn("mb-2 rounded-xl px-3 py-2 text-xs", gq.remaining === 0 ? "bg-good/10" : "bg-warn/10")}>
               <p className="font-semibold">{gq.remaining === 0 ? "Garantie behaald" : `Nog ${eur(gq.remaining)} omzet nodig`}</p>
@@ -399,13 +399,13 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
         Bronnen: Meta Ads ({d.metaSync ? `${d.metaSync.kind === "handmatige_import" ? "import" : "sync"} t/m ${date(d.metaSync.range_end)}` : "geen"}), GoHighLevel ({d.ghlSync ? `${d.ghlSync.kind === "handmatige_import" ? "import" : "sync"} t/m ${date(d.ghlSync.range_end)}` : "geen"}), Performance Report en Google Drive. Ontbreekt: belgegevens, ontvangen omzet{d.assets.length ? "" : ", videobibliotheek"}.
       </p>
 
-      {panel ? <DetailPanel d={d} panel={panel} closeHref={href({ paneel: null })} /> : null}
+      {panel ? <DetailPanel d={d} panel={panel} closeHref={href({ paneel: null })} canEdit={viewer.role !== "sales"} /> : null}
     </div>
     </div>
   );
 }
 
-function DetailPanel({ d, panel, closeHref }: { d: ClientDashboard; panel: PanelKey; closeHref: string }) {
+function DetailPanel({ d, panel, closeHref, canEdit }: { d: ClientDashboard; panel: PanelKey; closeHref: string; canEdit: boolean }) {
   return (
     <aside className="fixed inset-y-0 right-0 z-40 flex w-full max-w-xl flex-col border-l border-border bg-card shadow-2xl" aria-label={PANELS[panel]}>
       <header className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -413,7 +413,7 @@ function DetailPanel({ d, panel, closeHref }: { d: ClientDashboard; panel: Panel
         <Link href={closeHref} scroll={false} aria-label="Sluiten" className="rounded-md p-1 hover:bg-muted"><X className="size-4" /></Link>
       </header>
       <div className="flex-1 overflow-auto px-5 py-4 text-sm">
-        <PanelBody d={d} panel={panel} />
+        <PanelBody d={d} panel={panel} canEdit={canEdit} />
       </div>
     </aside>
   );
@@ -423,7 +423,7 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-muted-foreground">{children}</p>;
 }
 
-function PanelBody({ d, panel }: { d: ClientDashboard; panel: PanelKey }) {
+function PanelBody({ d, panel, canEdit }: { d: ClientDashboard; panel: PanelKey; canEdit: boolean }) {
   switch (panel) {
     case "campagnes":
       return d.structure.length === 0 ? <Empty>Geen campagnes bekend.</Empty> : (
@@ -582,6 +582,38 @@ function PanelBody({ d, panel }: { d: ClientDashboard; panel: PanelKey }) {
             <p className="text-sm font-medium">Advertenties zonder bevestigde video ({d.ads.filter((a) => !linkedAds.has(a.id)).length})</p>
             <p className="mt-1 text-xs text-muted-foreground">{d.ads.filter((a) => !linkedAds.has(a.id)).map((a) => a.name).join(" · ") || "geen"}</p>
           </div>
+        </div>
+      );
+    }
+    case "plannen": {
+      const items = d.plans as { id: string; kind: string; title: string; details: string | null; due_date: string | null; status: string }[];
+      const NEXT: Record<string, string> = { gepland: "loopt", loopt: "klaar" };
+      return (
+        <div className="space-y-5">
+          {canEdit ? <PlanForm clientId={d.client.id} slug={d.client.slug} /> : <p className="text-xs text-muted-foreground">Alleen managers en media buyers vullen de planning in.</p>}
+          {(["volgende_test", "strategie_30d"] as const).map((kind) => (
+            <div key={kind}>
+              <p className="text-sm font-semibold">{kind === "volgende_test" ? "Volgende test" : "Strategie komende 30 dagen"}</p>
+              {items.filter((p) => p.kind === kind).length === 0 ? <p className="mt-1 text-xs text-muted-foreground">Nog niets vastgelegd.</p> : (
+                <ul className="mt-2 space-y-2">
+                  {items.filter((p) => p.kind === kind).map((p) => (
+                    <li key={p.id} className="rounded-lg bg-muted/60 p-3">
+                      <p className="font-medium">{p.title} <span className="text-xs font-normal text-muted-foreground">· {p.status}{p.due_date ? ` · voor ${date(p.due_date)}` : ""}</span></p>
+                      {p.details ? <p className="text-xs text-muted-foreground">{p.details}</p> : null}
+                      {canEdit ? (
+                        <form action={setPlanStatusAction} className="mt-2 flex gap-2">
+                          <input type="hidden" name="id" value={p.id} />
+                          <input type="hidden" name="slug" value={d.client.slug} />
+                          {NEXT[p.status] ? <button name="status" value={NEXT[p.status]} className="rounded-md bg-foreground px-2.5 py-1 text-xs text-background">{NEXT[p.status] === "loopt" ? "Start" : "Afronden"}</button> : null}
+                          <button name="status" value="vervallen" className="rounded-md border border-border bg-card px-2.5 py-1 text-xs">Laten vervallen</button>
+                        </form>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
         </div>
       );
     }

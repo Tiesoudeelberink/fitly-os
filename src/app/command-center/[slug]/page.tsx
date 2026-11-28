@@ -114,11 +114,9 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         <ArrowLeft className="size-4" aria-hidden /> Command Center
       </Link>
       <PageHeader title={client.name} description="Advertenties, resultaten en beslissingen van dit account.">
-        {viewer.role === "manager" ? (
-          <Link href={`/dashboard/${slug}`} className="inline-flex h-9 items-center rounded-md bg-brand px-3 text-sm font-medium text-brand-foreground hover:opacity-90">
-            Klantdashboard (pilot)
-          </Link>
-        ) : null}
+        <Link href={`/dashboard/${slug}`} className="inline-flex h-9 items-center rounded-md bg-brand px-3 text-sm font-medium text-brand-foreground hover:opacity-90">
+          Klantdashboard
+        </Link>
         <Link href={`/klanten/${slug}`} className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm hover:bg-muted">
           Klantprofiel
         </Link>
