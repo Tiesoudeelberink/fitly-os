@@ -125,6 +125,7 @@ export const softrFields = {
     "aNHDE": {"type":"SINGLE_LINE_TEXT","options":{"minLength":0,"maxLength":2147483647}},
     "h9aJk": {"type":"DATETIME","options":{"precision":"DATETIME","useRelativeDatetimeFormat":false,"timezoneType":"FIXED","timezone":"DEFAULT","format":null}},
     "l3LS8": {"type":"SINGLE_LINE_TEXT","options":{"minLength":0,"maxLength":2147483647}},
+    "l60ip": {"type":"LONG_TEXT","options":{"type":"TEXT"}},
     "RvTTV": {"type":"SINGLE_LINE_TEXT","options":{"minLength":0,"maxLength":2147483647}},
     "Sv3gu": {"type":"LONG_TEXT","options":{"type":"TEXT"}},
     "uZ52Z": {"type":"LONG_TEXT","options":{"type":"TEXT"}},

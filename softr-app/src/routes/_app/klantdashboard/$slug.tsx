@@ -28,6 +28,7 @@ import {
   Layers,
   LineChart,
   ListPlus,
+  MapPin,
   Megaphone,
   Minus,
   Phone,
@@ -52,6 +53,12 @@ import {
 import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
 import { stamp } from '#/lib/nl-format.ts'
+import {
+  ClientsDrawer,
+  LocationDrawer,
+  PhoneDrawer,
+} from '#/components/KlantdashboardDrawers.tsx'
+import type { Journeys } from '#/components/KlantdashboardDrawers.tsx'
 import {
   createTaskFromAdvice,
   generateWeekupdate,
@@ -176,7 +183,12 @@ type Period = {
     clientsChange: N
     costPerClientChange: N
     revenueChange: N
+    telIntakes?: N
+    locIntakes?: N
+    telIntakesChange?: N
+    locIntakesChange?: N
   }
+  journeys?: Journeys | null
   prev: {
     since: string
     until: string
@@ -425,6 +437,9 @@ const PANELS = {
   kwaliteit: 'Datakwaliteit',
   prognose: 'Omzetprognose',
   beslissingen: 'Beslissingen',
+  tel: 'Telefonische intakes',
+  locatie: 'Intakes op locatie',
+  klanten: 'Nieuwe klanten',
 } as const
 type PanelKey = keyof typeof PANELS
 
@@ -621,6 +636,8 @@ function KpiTile({
   change,
   good,
   hint,
+  onClick,
+  active,
 }: {
   icon: React.ComponentType<{ className?: string }>
   label: string
@@ -628,13 +645,25 @@ function KpiTile({
   change: N
   good: 'up' | 'down' | 'none'
   hint?: string
+  onClick?: () => void
+  active?: boolean
 }) {
   const unknown = value === 'N/B'
+  const Box = onClick ? 'button' : 'div'
   return (
-    <div className="min-w-0 rounded-xl border bg-card px-3 py-2.5" title={hint}>
+    <Box
+      {...(onClick ? { type: 'button' as const, onClick } : {})}
+      className={cn(
+        'min-w-0 rounded-xl border bg-card px-3 py-2.5 text-left',
+        onClick &&
+          'transition-colors hover:border-ai/50 focus-visible:ring-2 focus-visible:ring-ai/40 focus-visible:outline-none',
+        active && 'border-ai ring-1 ring-ai/40',
+      )}
+      title={hint}
+    >
       <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
         <Icon className="size-3.5 shrink-0 text-ai" />
-        <span className="truncate">{label}</span>
+        <span className="line-clamp-2 leading-tight">{label}</span>
       </p>
       <p
         className={cn(
@@ -644,10 +673,15 @@ function KpiTile({
       >
         {value}
       </p>
-      <div className="mt-0.5">
+      <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-1">
         <TrendTag v={change} good={good} />
+        {onClick ? (
+          <span className="text-[10px] font-medium whitespace-nowrap text-ai-strong">
+            Analyse ›
+          </span>
+        ) : null}
       </div>
-    </div>
+    </Box>
   )
 }
 
@@ -1948,7 +1982,7 @@ function DashboardPage() {
       </div>
 
       {/* Row 1: KPIs */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
         <KpiTile
           icon={Megaphone}
           label="Spend"
@@ -1973,12 +2007,24 @@ function DashboardPage() {
           good="down"
         />
         <KpiTile
-          icon={CalendarCheck}
-          label="Intakes"
-          value={nb(num(k.intakes))}
-          change={k.intakesChange}
+          icon={Phone}
+          label="Telefonische intakes"
+          value={nb(num(k.telIntakes ?? null))}
+          change={k.telIntakesChange ?? null}
           good="up"
-          hint="Geboekte intakes (telefonisch + op locatie, per lead één keer geteld) in het leadcohort."
+          hint="Leads uit deze periode met een geboekte telefonische intake (uniek per lead)."
+          onClick={() => open('tel')}
+          active={search.paneel === 'tel'}
+        />
+        <KpiTile
+          icon={MapPin}
+          label="Intakes op locatie"
+          value={nb(num(k.locIntakes ?? null))}
+          change={k.locIntakesChange ?? null}
+          good="up"
+          hint="Leads uit deze periode met een geboekte locatie-intake (uniek per lead, ook zonder telefonische intake)."
+          onClick={() => open('locatie')}
+          active={search.paneel === 'locatie'}
         />
         <KpiTile
           icon={UserPlus}
@@ -1987,6 +2033,8 @@ function DashboardPage() {
           change={k.clientsChange}
           good="up"
           hint="Leads uit deze periode die klant zijn geworden (GHL)."
+          onClick={() => open('klanten')}
+          active={search.paneel === 'klanten'}
         />
         <KpiTile
           icon={Coins}
@@ -2272,7 +2320,16 @@ function DashboardPage() {
           o ? null : set({ paneel: undefined, creative: undefined })
         }
       >
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetContent
+          className={cn(
+            'overflow-y-auto data-[side=right]:w-full',
+            search.paneel === 'tel'
+              ? 'data-[side=right]:sm:max-w-[620px]'
+              : search.paneel === 'locatie' || search.paneel === 'klanten'
+                ? 'data-[side=right]:sm:max-w-[min(840px,calc(100vw-2rem))]'
+                : 'data-[side=right]:sm:max-w-[520px]',
+          )}
+        >
           {search.paneel ? (
             <>
               <SheetHeader>
@@ -2290,6 +2347,9 @@ function DashboardPage() {
                   panel={search.paneel}
                   creativeKey={creativeKey}
                   decisions={decisions}
+                  openCreative={(key) =>
+                    set({ paneel: 'creative', creative: key })
+                  }
                 />
               </div>
             </>
@@ -2422,16 +2482,45 @@ function PanelBody({
   panel,
   creativeKey,
   decisions,
+  openCreative,
 }: {
   d: Dash
   p: Period
   panel: PanelKey
   creativeKey: string | undefined
   decisions: Recorded[]
+  openCreative: (key: string) => void
 }) {
   const f = p.followUp ?? null
   const a = p.appointments ?? null
+  const jr = p.journeys ?? null
   switch (panel) {
+    case 'tel':
+      return jr ? (
+        <PhoneDrawer j={jr} slug={d.slug} period={p.label} />
+      ) : (
+        <Empty>Geen GoHighLevel-gegevens: N/B.</Empty>
+      )
+    case 'locatie':
+      return jr ? (
+        <LocationDrawer j={jr} slug={d.slug} period={p.label} />
+      ) : (
+        <Empty>Geen GoHighLevel-gegevens: N/B.</Empty>
+      )
+    case 'klanten':
+      return jr ? (
+        <ClientsDrawer
+          j={jr}
+          slug={d.slug}
+          period={p.label}
+          thumbOf={(key) =>
+            key ? (p.creatives.find((c) => c.key === key)?.thumb ?? null) : null
+          }
+          openCreative={openCreative}
+        />
+      ) : (
+        <Empty>Geen GoHighLevel-gegevens: N/B.</Empty>
+      )
     case 'creative': {
       const c = p.creatives.find((x) => x.key === creativeKey)
       return c ? (

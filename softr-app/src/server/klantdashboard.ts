@@ -41,6 +41,7 @@ const oneQuery = defineQuery({
     bijgewerkt: 'h9aJk',
     dashboard: 'uZ52Z',
     dashboard2: 'Sv3gu',
+    dashboard3: 'l60ip',
   },
   permissions: {
     userGroupTypes: ['LOGGED_IN_USERS'],
@@ -54,24 +55,33 @@ const oneQuery = defineQuery({
 
 /** A long-text field holds at most 64 kB; the document is cut in two parts on a character boundary. */
 const PART_BYTES = 60_000
-function splitDocument(text: string): [string, string] {
+const PARTS = 3
+function splitDocument(text: string): string[] {
   const enc = new TextEncoder()
+  const parts: string[] = []
+  let current = ''
   let bytes = 0
-  let i = 0
   for (const ch of text) {
-    bytes += enc.encode(ch).length
-    if (bytes > PART_BYTES) break
-    i += ch.length
+    const b = enc.encode(ch).length
+    if (bytes + b > PART_BYTES) {
+      parts.push(current)
+      current = ''
+      bytes = 0
+    }
+    current += ch
+    bytes += b
   }
-  const rest = text.slice(i)
-  if (enc.encode(rest).length > PART_BYTES)
-    throw new Error('Dashboard te groot voor twee tekstvelden')
-  return [text.slice(0, i), rest]
+  parts.push(current)
+  if (parts.length > PARTS)
+    throw new Error('Dashboard te groot voor drie tekstvelden')
+  while (parts.length < PARTS) parts.push('')
+  return parts
 }
 const documentOf = (f: {
   dashboard?: string | null
   dashboard2?: string | null
-}) => `${f.dashboard ?? ''}${f.dashboard2 ?? ''}`
+  dashboard3?: string | null
+}) => `${f.dashboard ?? ''}${f.dashboard2 ?? ''}${f.dashboard3 ?? ''}`
 
 const createRow = defineMutation({
   id: 'klantdashboardCreate',
@@ -85,6 +95,7 @@ const createRow = defineMutation({
     datatm: '5PIBa',
     dashboard: 'uZ52Z',
     dashboard2: 'Sv3gu',
+    dashboard3: 'l60ip',
   },
   permissions: {
     userGroupTypes: ['LOGGED_IN_USERS'],
@@ -104,6 +115,7 @@ const updateRow = defineMutation({
     datatm: '5PIBa',
     dashboard: 'uZ52Z',
     dashboard2: 'Sv3gu',
+    dashboard3: 'l60ip',
   },
   permissions: {
     userGroupTypes: ['LOGGED_IN_USERS'],
@@ -173,7 +185,9 @@ export const importKlantdashboards = createServerFn({ method: 'POST' })
     let created = 0
     let updated = 0
     for (const c of body.clients) {
-      const [part1, part2] = splitDocument(JSON.stringify(c))
+      const [part1 = '', part2 = '', part3 = ''] = splitDocument(
+        JSON.stringify(c),
+      )
       const values = {
         klant: c.name,
         slug: c.slug,
@@ -182,6 +196,7 @@ export const importKlantdashboards = createServerFn({ method: 'POST' })
         datatm: c.dataEnd ?? null,
         dashboard: part1,
         dashboard2: part2 === '' ? null : part2,
+        dashboard3: part3 === '' ? null : part3,
       }
       const id = bySlug.get(c.slug)
       if (id) {
