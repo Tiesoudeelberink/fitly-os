@@ -21,7 +21,7 @@ assert.equal(change(5, 0), null);
 console.log("kpi: alle tests geslaagd");
 
 // Bottleneck from call data: few leads called is a follow-up problem, whatever the booking rate says.
-const { bottleneck, duration } = await import("../src/lib/decision-engine.ts");
+const { bottleneck, briefing, decisionCenter, duration } = await import("../src/lib/decision-engine.ts");
 const base = {
   today: "2026-11-28", periodEnd: "2026-11-27", historical: true, spend: 1434, metaLeads: 133, cpl: 10.78, prevCpl: null, prevKnown: false,
   accountCpl: 11.15, ghl: { leads: 131, intakes: 25, shows: 21, noShows: 0, clients: 21 }, bench: { bookingRate: 0.41, cpl: 13.65, costPerClient: 125 },
@@ -34,3 +34,21 @@ assert.equal(duration(45), "45 min");
 assert.equal(duration(2137), "35,6 uur");
 assert.equal(duration(5000), "3 dagen");
 console.log("beslisregels opvolging: geslaagd");
+
+// Decision Center: one decision, at most three actions, standing decisions kept without new evidence.
+{
+  const i = { ...base, followUp: { callRate: 0.43, medianFirstCallMinutes: 2137, calledLeads: 56, leads: 131 } };
+  const b = bottleneck(i);
+  assert.match(b.detail, /56 van 131/);
+  assert.match(b.detail, /35,6 uur/);
+  const dc = decisionCenter(i, b, briefing(i, b), "Ties");
+  assert.equal(dc.decision, "optimaliseren");
+  assert.ok(dc.actions.length <= 3 && dc.actions.length > 0);
+  assert.equal(dc.actions[0].owner, "Ties");
+  const kept = decisionCenter(i, b, briefing(i, b), null, { decision: "monitoren", basis: "opvolging", decidedOn: "2026-11-01", evaluateOn: "2099-01-01" });
+  assert.equal(kept.decision, "monitoren", "same evidence, evaluation open: keep the recorded decision");
+  const moved = decisionCenter(i, b, briefing(i, b), null, { decision: "behouden", basis: "geen", decidedOn: "2026-11-01", evaluateOn: "2099-01-01" });
+  assert.equal(moved.decision, "optimaliseren", "new evidence: a different decision, with the reason");
+  assert.ok(moved.standing && !moved.standing.kept);
+}
+console.log("decision center ok");

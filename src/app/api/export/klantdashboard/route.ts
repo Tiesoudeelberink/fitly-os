@@ -1,8 +1,9 @@
 import { getViewer } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { getClientDashboard, type ClientDashboard } from "@/lib/client-dashboard";
 import { dashboardDecision } from "@/lib/dashboard-view";
-import { bookingRate, change, closingRate, showRate } from "@/lib/kpi";
+import { MIN_BASE, bookingRate, change, closingRate, costPerClient, ratio, showRate } from "@/lib/kpi";
+import { addDays, daysBetween } from "@/lib/period";
 import { STATUS_LABEL, TYPE_LABEL } from "@/lib/clients";
 import { DECISION_LABEL } from "@/lib/advice";
 
@@ -15,10 +16,41 @@ export const maxDuration = 300;
  */
 const SEGMENT = { ems: "EMS", personal_training: "PT", gym: "Sportschool" };
 const PERIODS = ["7d", "14d", "30d", "eerste3m", "lifetime"] as const;
+/** Long ad copy is cut for the Softr text field; the full text stays in FITLY OS. */
+const clip = (t: string | null, n: number) => (t && t.length > n ? `${t.slice(0, n)}…` : t);
 const r2 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
 
+/** Thumbnails stay in the private bucket; the export carries signed links that expire (7 days). */
+const THUMB_TTL = 7 * 86_400;
+type Thumbs = Map<string, string>;
+
+const series = (xs: ClientDashboard["trend"]) => xs.map((w) => ({ week: w.week, spend: r2(w.spend), metaLeads: w.metaLeads, cpl: r2(w.cpl), ghlLeads: w.ghlLeads, intakes: w.intakes, clients: w.clients }));
+
+/** The funnel of one lead cohort, with per step whether it is a subset of the step before it. */
+function cohortFunnel(d: ClientDashboard, g: ReturnType<typeof dashboardDecision>["ghl"]) {
+  if (!g) return null;
+  const f = d.followUp, a = d.appointments;
+  return [
+    { key: "leads", label: "GHL-leads", value: g.leads },
+    { key: "gebeld", label: "Gebeld", value: f?.calledLeads ?? null },
+    { key: "bereikt", label: "Bereikt", value: f?.reachedLeads ?? null },
+    { key: "intakes", label: "Intakes", value: a?.bookedLeads ?? (d.quality.intakesIncomplete ? null : g.intakes) },
+    { key: "shows", label: a && !a.showMarked ? "Shows (min.)" : "Shows", value: a ? a.shows : d.quality.showsUnseparated ? null : g.shows },
+    { key: "klanten", label: "Klanten", value: g.clients },
+  ];
+}
+
+const tested = (c: ClientDashboard["creatives"][number]) => c.spend >= MIN_BASE.spend || c.metaLeads >= 8;
+
 function periodView(d: ClientDashboard) {
-  const { bottleneck, briefing, ghl: g } = dashboardDecision(d);
+  const { decision, ghl: g } = dashboardDecision(d);
+  const pg = d.prevKnown ? d.prevGhl : null;
+  const prevCpc = pg && d.prevK ? costPerClient(d.prevK.spend, pg.clients) : null;
+  const c = d.contract;
+  const contractDays = c?.end_date ? daysBetween(c.start_date, c.end_date) + 1 : null;
+  const since = d.period.since ?? c?.start_date ?? null;
+  const periodDays = since ? daysBetween(since, d.period.until) + 1 : null;
+  const budgetForPeriod = c?.ad_budget != null && contractDays && periodDays ? (Number(c.ad_budget) / contractDays) * periodDays : null;
   const m = d.summary.meta;
   return {
     key: d.period.key, label: d.period.label, since: d.period.since, until: d.period.until, prevKnown: d.prevKnown,
@@ -29,21 +61,38 @@ function periodView(d: ClientDashboard) {
       spendChange: d.prevKnown ? r2(change(d.k.spend, d.prevK?.spend)) : null,
       leadsChange: d.prevKnown ? r2(change(m?.metaLeads, d.prev?.meta?.metaLeads)) : null,
       cplChange: d.prevKnown ? r2(change(d.k.cpl, d.prevK?.cpl)) : null,
+      intakesChange: pg && g ? r2(change(g.intakes, pg.intakes)) : null,
+      clientsChange: pg && g ? r2(change(g.clients, pg.clients)) : null,
+      costPerClientChange: r2(change(d.k.costPerClient, prevCpc)),
+      revenueChange: pg ? r2(change(d.revenue, pg.revenue)) : null,
     },
+    prev: d.prevKnown && d.prevWin ? {
+      since: d.prevWin.since, until: d.prevWin.until, spend: r2(d.prevK?.spend), metaLeads: d.prev?.meta?.metaLeads ?? null, cpl: r2(d.prevK?.cpl),
+      intakes: pg?.intakes ?? null, clients: pg?.clients ?? null, costPerClient: r2(prevCpc), revenue: r2(pg?.revenue),
+    } : null,
+    budget: {
+      adBudget: c?.ad_budget ?? null, contractDays, periodDays, budgetForPeriod: r2(budgetForPeriod),
+      utilisation: r2(ratio(d.k.spend, budgetForPeriod)), dailyBudget: null as number | null,
+      basis: budgetForPeriod !== null ? `Adbudget traject €${Number(c!.ad_budget).toLocaleString("nl-NL")} over ${contractDays} dagen, naar rato van ${periodDays} dagen.` : null,
+    },
+    funnel: cohortFunnel(d, g),
     sales: {
       bookingRate: d.quality.intakesIncomplete ? null : r2(g ? bookingRate(g.intakes, g.leads) : null),
-      showRate: g && g.noShows > 0 ? r2(showRate(g.shows, g.noShows)) : null,
+      // Only with reliable show/no-show marking; otherwise shows are a minimum and the rate would flatter.
+      showRate: g && g.noShows > 0 && !d.quality.showsUnseparated ? r2(showRate(g.shows, g.noShows)) : null,
       closingRate: d.quality.showsUnseparated ? null : r2(g ? closingRate(g.clients, g.shows) : null),
       noShows: g?.noShows ?? null,
     },
-    trend: d.trend.map((w) => ({ week: w.week, spend: r2(w.spend), metaLeads: w.metaLeads, cpl: r2(w.cpl), intakes: w.intakes, clients: w.clients })),
+    trend: series(d.trend), trendPrev: d.prevKnown ? series(d.trendPrev) : [],
+    trendMonth: series(d.trendMonth), trendMonthPrev: d.prevKnown ? series(d.trendMonthPrev) : [],
     creatives: [...d.creatives]
-      .sort((a, b) => (a.costPerClient ?? Infinity) - (b.costPerClient ?? Infinity) || (a.cpl ?? Infinity) - (b.cpl ?? Infinity))
-      .slice(0, 20)
+      // Ranked on cost per client, then CPL, but only above the test threshold; the rest follows.
+      .sort((a, b) => Number(tested(b)) - Number(tested(a)) || (a.costPerClient ?? Infinity) - (b.costPerClient ?? Infinity) || (a.cpl ?? Infinity) - (b.cpl ?? Infinity))
+      .slice(0, 12)
+      // Per period only the figures; names, texts, thumbnails and lifetime figures are in creativeInfo once.
       .map((c) => ({
-        name: c.name, live: c.live, status: c.assetStatus, ads: c.adIds.length, linked: c.linked, driveUrl: c.driveUrl,
-        spend: r2(c.spend), metaLeads: c.metaLeads, cpl: r2(c.cpl), clients: c.clients, costPerClient: r2(c.costPerClient),
-        advice: c.advice ? DECISION_LABEL[c.advice.decision] : null, adviceWhy: c.advice?.reasons.join(" ") ?? null,
+        key: c.key, tested: tested(c), live: c.live,
+        spend: r2(c.spend), metaLeads: c.metaLeads, cpl: r2(c.cpl), intakes: c.intakes, clients: c.clients, costPerClient: r2(c.costPerClient),
       })),
     appointments: d.appointments ? { ...d.appointments, intakeToClient: r2(d.appointments.intakeToClient), showCoverage: r2(d.appointments.showCoverage) } : null,
     followUp: d.followUp ? {
@@ -51,11 +100,30 @@ function periodView(d: ClientDashboard) {
       callRate: r2(d.followUp.callRate), pickUpRate: r2(d.followUp.pickUpRate),
       medianFirstCallMinutes: d.followUp.medianFirstCallMinutes === null ? null : Math.round(d.followUp.medianFirstCallMinutes),
     } : null,
-    bottleneck, briefing,
+    // The Decision Center carries the bottleneck and briefing; they are not sent twice.
+    decision,
   };
 }
 
-function common(d: ClientDashboard) {
+/** What limits the figures, with the effect on the dashboard. Shown in the header and per card. */
+function qualityIssues(d: ClientDashboard) {
+  const out: { level: "info" | "let_op" | "beperkt"; text: string }[] = [];
+  if (d.historical) out.push({ level: "let_op", text: `Geen live sync: historische modus, data t/m ${d.dataEnd ?? "onbekend"}.` });
+  if (d.quality.intakesIncomplete) out.push({ level: "beperkt", text: "GHL-intakefasen onvolledig: booking rate onbekend." });
+  const a = d.appointments;
+  if (a && !a.showMarked) out.push({ level: "beperkt", text: `${a.unmarkedOnSite} intakes op locatie niet als show/no-show gemarkeerd (${Math.round((a.showCoverage ?? 0) * 100)}% gemarkeerd): shows zijn een minimum, closing rate onbekend.` });
+  if (a && a.wonWithoutIntake > 0) out.push({ level: "info", text: `${a.wonWithoutIntake} klant(en) zonder geregistreerde intake.` });
+  if (d.callDataKnown) out.push({ level: "info", text: "WhatsApp, sms en automatische opvolging zijn niet gemeten; alleen belpogingen." });
+  else out.push({ level: "beperkt", text: "Geen belgegevens: opvolging onbekend." });
+  const proposed = d.links.filter((l) => l.match_status === "voorgesteld").length;
+  if (proposed > 0 && !d.links.some((l) => l.match_status === "bevestigd")) out.push({ level: "let_op", text: `${proposed} koppelingen video ↔ advertentie nog niet bevestigd: ongebruikte voorraad is een bovengrens.` });
+  const g = d.guarantee;
+  if (g.ghlDealValue !== null && g.revenue !== null && Math.abs(g.ghlDealValue - g.revenue) > 1) out.push({ level: "info", text: `Garantie-omzet ${g.revenueSource}: €${Math.round(g.revenue).toLocaleString("nl-NL")}; GHL-dealwaarde €${Math.round(g.ghlDealValue).toLocaleString("nl-NL")} (incl. standaardwaarden) telt niet mee.` });
+  const level = out.some((x) => x.level === "beperkt") ? "beperkt" : out.some((x) => x.level === "let_op") ? "let_op" : "goed";
+  return { level, issues: out };
+}
+
+function common(d: ClientDashboard, whole: ClientDashboard) {
   const plans = d.plans as { kind: string; title: string; details: string | null; due_date: string | null; status: string }[];
   const tasks = d.tasks as unknown as { title: string; due_date: string | null; urgency: string | null; evaluation_date: string | null; profiles: { full_name: string | null; email: string } | null }[];
   const t = d.terms;
@@ -70,13 +138,26 @@ function common(d: ClientDashboard) {
       activeCampaigns: d.activeCampaigns, activeAds: d.activeAds, offer: d.contract?.offer ?? null,
       funnelVersion: (d.funnelVersions[0] as { name: string } | undefined)?.name ?? null, adBudget: d.contract?.ad_budget ?? null,
     },
-    quality: d.quality, callDataKnown: d.callDataKnown,
+    quality: d.quality, callDataKnown: d.callDataKnown, dataQuality: qualityIssues(whole),
+    ids: { metaAdAccount: d.client.meta_ad_account_id, ghlLocation: d.client.ghl_location_id },
+    revenueWeeks: d.revenueWeeks.map((w) => ({ ...w, revenue: r2(w.revenue) })),
+    unusedAssets: d.unusedAssets.slice(0, 20).map((a) => ({ name: a.file_name.replace(/\.[a-z0-9]+$/i, ""), driveUrl: a.drive_url })),
     plans: plans.map((p) => ({ kind: p.kind, title: p.title, details: p.details, due: p.due_date, status: p.status })),
     tasks: tasks.map((x) => ({ title: x.title, due: x.due_date, urgency: x.urgency, evaluate: x.evaluation_date, owner: x.profiles ? x.profiles.full_name ?? x.profiles.email : null })),
     content: {
       liveAds: d.creatives.filter((c) => c.live).length, retest: d.assets.filter((a) => a.status === "retest").length,
       unused: d.unusedAssets.length, videos: d.assets.length,
       lastShoot: (d.shootDays[0] as { shoot_date: string } | undefined)?.shoot_date ?? null,
+      // Filming rhythm: six weeks after the last shoot, sooner when fewer than three videos are left.
+      nextShoot: (() => {
+        const last = (d.shootDays[0] as { shoot_date: string } | undefined)?.shoot_date ?? null;
+        const ref = d.historical && d.dataEnd ? d.dataEnd : d.today;
+        if (!last) return addDays(ref, 14);
+        const due = addDays(last, 42);
+        return d.unusedAssets.length < 3 && due > addDays(ref, 14) ? addDays(ref, 14) : due;
+      })(),
+      reference: d.historical && d.dataEnd ? d.dataEnd : d.today,
+      nextShootRule: "6 weken na de laatste filmdag; binnen 2 weken bij minder dan 3 ongebruikte video's.",
       proposedLinks: d.links.filter((l) => l.match_status === "voorgesteld").length,
       confirmedLinks: d.links.filter((l) => l.match_status === "bevestigd").length,
     },
@@ -87,12 +168,16 @@ function common(d: ClientDashboard) {
     } : null,
     structure: d.structure.map((c) => ({ campaign: c.campaign, adsets: [...c.adsets.entries()].map(([id, ads]) => ({ id, ads: ads.map((a) => ({ name: a.name, status: a.status })) })) })),
     funnelVersions: d.funnelVersions,
-    scripts: (d.content as { title: string; hook: string | null; angle: string | null; script: string | null }[]).filter((c) => c.script || c.hook),
-    log: (d.log as { kind: string; title: string; details: string | null; happened_on: string; source: string }[]).slice(0, 40),
+    scripts: (d.content as { title: string; hook: string | null; angle: string | null; script: string | null }[]).filter((c) => c.script || c.hook).map((c) => ({ ...c, script: clip(c.script, 400) })),
+    log: (d.log as { kind: string; title: string; details: string | null; happened_on: string; source: string }[]).slice(0, 40).map((l) => ({ ...l, details: clip(l.details, 200) })),
     history: d.snapshots.map((s) => ({ start: s.period_start, end: s.period_end, scope: s.scope, ...s.metrics })),
     benchmarks: (d.benchmarks as { segment: string; period: string; metric: string; median: number | null; sample_size: number | null }[])
+      .map(({ segment, period, metric, median, sample_size }) => ({ segment, period, metric, median, sample_size }))
       .filter((b) => b.segment === ((SEGMENT as Record<string, string>)[d.client.type ?? ""] ?? "Overig") || b.segment === "Alle"),
-    breakdowns: d.breakdowns,
+    // The ten largest rows per breakdown (by spend): the Softr text field has a size limit.
+    breakdowns: (d.breakdowns as { dimension: string; spend: number | null }[])
+      .sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0))
+      .filter((r, i, all) => all.slice(0, i).filter((x) => x.dimension === r.dimension).length < 10),
     updates: (d.updates as { kind: string; period_start: string; period_end: string; status: string; body: string }[]).slice(0, 4),
   };
 }
@@ -111,14 +196,39 @@ export async function GET(request: Request) {
   for (const { slug } of clients ?? []) {
     const views = [];
     let base: ClientDashboard | null = null;
+    const dashes: ClientDashboard[] = [];
     for (const p of PERIODS) {
       const d = await getClientDashboard(slug, { periode: p });
       if (!d) continue;
       if (p === "eerste3m" && d.period.key !== "eerste3m") continue; // no guarantee start: not offered
       base ??= d;
-      views.push(periodView(d));
+      dashes.push(d);
     }
-    if (base) out.push({ ...common(base), periods: views });
+    if (!base) continue;
+    const paths = new Map(base.ads.filter((a) => a.thumbnail_path).map((a) => [a.id, a.thumbnail_path!]));
+    const thumbs: Thumbs = new Map();
+    if (paths.size) {
+      const { data: signed } = await createAdminClient().storage.from("creatives").createSignedUrls([...paths.values()], THUMB_TTL);
+      const byPath = new Map((signed ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+      for (const [id, path] of paths) { const u = byPath.get(path); if (u) thumbs.set(id, u); }
+    }
+    for (const d of dashes) views.push(periodView(d));
+    // Everything about a creative that does not change with the period, once per creative.
+    const creativeInfo: Record<string, unknown> = {};
+    for (const c of dashes.flatMap((d) => d.creatives)) {
+      if (creativeInfo[c.key]) continue;
+      creativeInfo[c.key] = {
+        name: c.name, status: c.assetStatus, ads: c.adIds.length, linked: c.linked, driveUrl: c.driveUrl, driveFileId: c.driveFileId,
+        thumb: c.thumbAdId ? thumbs.get(c.thumbAdId) ?? null : null,
+        advice: c.advice ? DECISION_LABEL[c.advice.decision] : null, adviceWhy: c.advice?.reasons.join(" ") ?? null,
+        metaAdIds: c.metaAdIds, campaign: c.campaign, startedOn: c.startedOn, format: c.format,
+        hook: c.hook, angle: c.angle, script: clip(c.script, 900), body: clip(c.body, 300), headline: c.headline,
+        lifetime: { spend: r2(c.lifetime.spend), metaLeads: c.lifetime.metaLeads, clients: c.lifetime.clients },
+      };
+    }
+    const shown = new Set(views.flatMap((v) => v.creatives.map((c) => c.key)));
+    for (const key of Object.keys(creativeInfo)) if (!shown.has(key)) delete creativeInfo[key];
+    out.push({ ...common(base, dashes.at(-1)!), creativeInfo, periods: views });
   }
   return Response.json({ generatedAt: new Date().toISOString(), clients: out });
 }

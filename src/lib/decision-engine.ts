@@ -71,7 +71,8 @@ export function bottleneck(i: EngineInput): Bottleneck {
   }
   const f = i.followUp;
   if (f && enoughData(f.leads, MIN_BASE.leads) && f.callRate !== null && f.callRate < 0.6) {
-    return { key: "opvolging", label: "Opvolging", detail: `${pct(f.callRate)} van de leads is gebeld (${f.calledLeads} van ${f.leads}); opvolging via WhatsApp/sms telt hier nog niet mee.`, tone: "bad" };
+    const speed = f.medianFirstCallMinutes !== null ? `, eerste belpoging na mediaan ${duration(f.medianFirstCallMinutes)}` : "";
+    return { key: "opvolging", label: "Opvolging", detail: `${pct(f.callRate)} van de leads is persoonlijk gebeld (${f.calledLeads} van ${f.leads})${speed}; opvolging via WhatsApp/sms telt hier nog niet mee.`, tone: "bad" };
   }
   if (f && enoughData(f.leads, MIN_BASE.leads) && f.medianFirstCallMinutes !== null && f.medianFirstCallMinutes > 60) {
     return { key: "opvolging", label: "Opvolgsnelheid", detail: `Eerste belpoging na mediaan ${duration(f.medianFirstCallMinutes)}; WhatsApp/sms telt nog niet mee.`, tone: "warn" };
@@ -134,4 +135,89 @@ export function briefing(i: EngineInput, b: Bottleneck): BriefingItem[] {
   // The decision first: advice, then hypotheses, then facts. Historical mode is shown in the header.
   const order = { advies: 0, hypothese: 1, feit: 2 } as const;
   return [...out].sort((x, y) => order[x.kind] - order[y.kind]).slice(0, 3);
+}
+
+/**
+ * The AI Decision Center: one diagnosis, one primary decision and at most three actions, built from the
+ * same bottleneck and briefing (no second set of rules). Facts, hypotheses and advice stay apart. A
+ * standing decision (recorded earlier, evaluation date not yet passed) is kept unless the evidence it
+ * rested on changed: then the new decision says so.
+ */
+export type PrimaryDecision = "behouden" | "monitoren" | "optimaliseren" | "opschaling_onderzoeken" | "recovery" | "onvoldoende_data";
+export const PRIMARY_LABEL: Record<PrimaryDecision, string> = {
+  behouden: "Behouden", monitoren: "Monitoren", optimaliseren: "Optimaliseren",
+  opschaling_onderzoeken: "Opschaling onderzoeken", recovery: "Recovery Mode", onvoldoende_data: "Onvoldoende data",
+};
+export type DcAction = { title: string; why: string; action: string; owner: string | null; evaluateOn: string | null; basis: string };
+export type StandingDecision = { decision: PrimaryDecision; basis: string; decidedOn: string; evaluateOn: string | null };
+export type DecisionCenter = {
+  decision: PrimaryDecision; label: string; diagnosis: string; basis: string; tone: Bottleneck["tone"];
+  facts: string[]; hypotheses: string[]; actions: DcAction[];
+  standing: (StandingDecision & { kept: boolean; note: string }) | null;
+};
+
+const BASIS_SENTENCE: Record<string, string> = {
+  opvolging: "Persoonlijke leadopvolging is het belangrijkste verbeterpunt.",
+  sales: "Het salesgesprek (closing) is het belangrijkste verbeterpunt.",
+  show: "Show-up van intakes is het belangrijkste verbeterpunt.",
+  leadkosten: "De leadkosten lopen op.",
+  creative: "Creatives raken vermoeid.",
+  geen: "Geen knelpunt boven de drempel.",
+  te_weinig: "Te weinig data voor een conclusie.",
+  geen_data: "Geen Meta-cijfers voor deze periode.",
+};
+
+export function decisionCenter(i: EngineInput, b: Bottleneck, items: BriefingItem[], owner: string | null, standing: StandingDecision | null = null): DecisionCenter {
+  const g = i.guarantee;
+  const achieved = g.target !== null && g.revenue !== null && g.revenue >= g.target;
+  const cheap = i.costPerClient !== null && i.bench.costPerClient !== null && i.costPerClient <= i.bench.costPerClient;
+  const dear = i.costPerClient !== null && i.bench.costPerClient !== null && i.costPerClient > i.bench.costPerClient * 1.3;
+  let decision: PrimaryDecision;
+  if (g.recovery) decision = "recovery";
+  else if (b.key === "geen_data" || b.key === "te_weinig") decision = "onvoldoende_data";
+  else if (b.tone === "bad") decision = "optimaliseren";
+  else if (b.tone === "warn") decision = "monitoren";
+  else decision = achieved && cheap ? "opschaling_onderzoeken" : "behouden";
+
+  const finance = g.recovery ? "Garantie niet gehaald na afloop van de termijn."
+    : achieved && (cheap || !dear) ? "Financieel sterk. Omzetgarantie behaald."
+    : achieved ? "Omzetgarantie behaald, kosten per klant boven de norm."
+    : dear ? "Kosten per klant boven de Fitly-norm."
+    : cheap ? "Kosten per klant onder de Fitly-norm." : "";
+  const diagnosis = [finance, BASIS_SENTENCE[b.key] ?? b.label].filter(Boolean).join(" ");
+
+  const facts: string[] = [];
+  if (i.costPerClient !== null) facts.push(`Kosten per klant ${eur(i.costPerClient)}${i.bench.costPerClient !== null ? ` (Fitly-mediaan ${eur(i.bench.costPerClient)})` : ""}.`);
+  if (b.tone !== "neutral" && b.key !== "geen") facts.push(b.detail);
+  for (const it of items) if (it.kind === "feit") facts.unshift(`${it.title}: ${it.why}`);
+  const hypotheses = items.filter((it) => it.kind === "hypothese").map((it) => `${it.title}: ${it.why}`);
+  if (b.key === "opvolging" || b.key === "geen") hypotheses.push("Opvolging via WhatsApp, sms of automatische flows is niet gemeten; het werkelijke contactpercentage kan hoger liggen.");
+  const actions: DcAction[] = items
+    .filter((it) => it.action && (it.kind === "advies" || it.kind === "hypothese"))
+    .slice(0, 3)
+    .map((it) => ({ title: it.title, why: it.why, action: it.action!, owner, evaluateOn: it.evaluateOn ?? null, basis: b.key }));
+  // Follow-up as the bottleneck: also make the unmeasured channels visible, and hold scaling until the
+  // evaluation, so budget does not grow while leads go uncalled.
+  if (b.key === "opvolging") {
+    const evalOn = actions[0]?.evaluateOn ?? addDays(i.today, 14);
+    if (actions.length < 3) actions.push({ title: "Opvolgingsproces controleren", why: "WhatsApp, sms en automatische opvolging worden niet gemeten; zonder die gegevens is niet te zien of leads op een andere manier contact hebben gehad.", action: "Met de klant nagaan hoe leads worden opgevolgd en WhatsApp/sms-opvolging zichtbaar maken in GoHighLevel.", owner, evaluateOn: evalOn, basis: b.key });
+    if (actions.length < 3 && achieved) actions.push({ title: "Opschaling pas na evaluatie", why: "De garantie is behaald, maar meer leads zonder snellere opvolging leveren naar verwachting weinig extra klanten op.", action: "Budget gelijk houden tot de evaluatie; daarna beoordelen of opschaling logisch is.", owner, evaluateOn: evalOn, basis: b.key });
+  }
+
+  // A standing decision stays while its evaluation date has not passed and its evidence is the same.
+  let st: DecisionCenter["standing"] = null;
+  if (standing) {
+    const open = standing.evaluateOn === null || standing.evaluateOn > i.today;
+    const sameEvidence = standing.basis === b.key;
+    const kept = open && standing.decision !== decision && sameEvidence;
+    st = {
+      ...standing, kept,
+      note: standing.decision === decision ? "Komt overeen met de vastgelegde beslissing."
+        : kept ? `Vastgelegde beslissing blijft staan tot de evaluatie${standing.evaluateOn ? ` op ${standing.evaluateOn.split("-").reverse().join("-")}` : ""}: geen nieuw bewijs.`
+        : !open ? "Evaluatiedatum van de vorige beslissing is verstreken; nieuwe beoordeling."
+        : `Afwijkend van de vastgelegde beslissing door nieuw bewijs: ${b.detail}`,
+    };
+    if (kept) decision = standing.decision;
+  }
+  return { decision, label: PRIMARY_LABEL[decision], diagnosis, basis: b.key, tone: decision === "recovery" ? "bad" : b.tone, facts, hypotheses, actions, standing: st };
 }

@@ -41,6 +41,18 @@ export type CreativeRow = {
   costPerClient: number | null;
   advice: Advice | null;
   linked: boolean;
+  intakes: number | null;
+  metaAdIds: string[];
+  campaign: string | null;
+  startedOn: string | null;
+  driveFileId: string | null;
+  hook: string | null;
+  angle: string | null;
+  script: string | null;
+  body: string | null;
+  headline: string | null;
+  format: string | null;
+  lifetime: { spend: number; metaLeads: number; clients: number | null };
 };
 
 export type Guarantee = {
@@ -134,7 +146,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     allLeads(client.id),
     supabase.from("ads").select("id, meta_ad_id, name, status, campaign_name, campaign_id, adset_id, thumbnail_path, format, hook, angle, cta, body, headline, started_on").eq("client_id", client.id),
     supabase.from("campaigns").select("id, name, status").eq("client_id", client.id),
-    supabase.rpc("client_daily_stats", { p_client: client.id, p_since: period.since ?? gStart ?? "2026-08-01", p_until: period.until }),
+    supabase.rpc("client_daily_stats", { p_client: client.id, p_since: prevWin?.since ?? period.since ?? gStart ?? "2026-08-01", p_until: period.until }),
     supabase.from("report_snapshots").select("period_start, period_end, scope, source, metrics").eq("client_id", client.id).order("period_start"),
     supabase.rpc("contract_results"),
     supabase.from("creative_assets").select("id, drive_file_id, file_name, drive_url, folder_path, shoot_day_id, hook, body, cta, script, angle, creative_type, status").eq("client_id", client.id).order("file_name"),
@@ -197,25 +209,6 @@ export async function getClientDashboard(slug: string, params: Record<string, st
       }
     : null;
   const revenue = ghl ? cohort.filter((l) => l.stage === "klant").reduce((t, l) => t + n(l.deal_value), 0) : null;
-
-  // Weekly trend from daily Meta figures and the GHL lead cohort.
-  const weeks = new Map<string, WeekPoint>();
-  const weekOf = (w: string) => {
-    if (!weeks.has(w)) weeks.set(w, { week: w, spend: s.meta ? 0 : null, metaLeads: s.meta ? 0 : null, cpl: null, ghlLeads: ghl ? 0 : null, intakes: ghl ? 0 : null, clients: ghl ? 0 : null });
-    return weeks.get(w)!;
-  };
-  if (s.meta) for (const d of (daily ?? []) as { date: string; spend: number; meta_leads: number }[]) {
-    const w = weekOf(monday(d.date));
-    w.spend = n(w.spend) + n(d.spend);
-    w.metaLeads = n(w.metaLeads) + n(d.meta_leads);
-  }
-  if (ghl) for (const l of cohort) {
-    const w = weekOf(monday(l.lead_date));
-    w.ghlLeads = n(w.ghlLeads) + 1;
-    if (l.reached_intake) w.intakes = n(w.intakes) + 1;
-    if (l.stage === "klant") w.clients = n(w.clients) + 1;
-  }
-  const trend = [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ ...w, cpl: cpl(w.spend, w.metaLeads) }));
 
   // Guarantee: the report figure when a historical report covers the guarantee period (it separates
   // exact deal value from standard value), else the GHL deal value of clients in the term.
@@ -318,10 +311,64 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     ghl.shows = appointmentsView.shows;
     ghl.noShows = appointmentsView.noShows;
   }
-  if (apptKnown) {
-    // Weekly intakes in the trend from the same calendar data.
-    for (const w of trend) w.intakes = ghl ? cohort.filter((l) => monday(l.lead_date) === w.week && bookedLeads.has(l.id)).length : null;
-  }
+  // Booked leads over all leads (not only the cohort), for the previous period and the series.
+  const bookedAll = new Set([
+    ...stageEvents.filter((e) => ["tel", "loc"].includes(stageKind(e.to_stage) ?? "")).map((e) => e.lead_id),
+    ...appts.map((a) => a.lead_id),
+  ]);
+  const isIntake = (l: LeadRow) => (apptKnown ? bookedAll.has(l.id) : Boolean(l.reached_intake));
+
+  // Series per week or month from daily Meta figures and the GHL lead cohort, for the period and the
+  // window before it (same length), so the chart can lay them over each other.
+  type Daily = { date: string; spend: number; meta_leads: number };
+  const dailyRows = (daily ?? []) as Daily[];
+  const monthOf = (date: string) => `${date.slice(0, 7)}-01`;
+  const series = (since: string | null, until: string, bucket: (d: string) => string): WeekPoint[] => {
+    const inWin = (d: string) => (since === null || d >= since) && d <= until;
+    const out = new Map<string, WeekPoint>();
+    const at = (k: string) => {
+      if (!out.has(k)) out.set(k, { week: k, spend: s.meta ? 0 : null, metaLeads: s.meta ? 0 : null, cpl: null, ghlLeads: ghl ? 0 : null, intakes: ghl ? 0 : null, clients: ghl ? 0 : null });
+      return out.get(k)!;
+    };
+    if (s.meta) for (const d of dailyRows) if (inWin(d.date)) {
+      const w = at(bucket(d.date));
+      w.spend = n(w.spend) + n(d.spend);
+      w.metaLeads = n(w.metaLeads) + n(d.meta_leads);
+    }
+    if (ghl) for (const l of leads) if (inWin(l.lead_date)) {
+      const w = at(bucket(l.lead_date));
+      w.ghlLeads = n(w.ghlLeads) + 1;
+      if (isIntake(l)) w.intakes = n(w.intakes) + 1;
+      if (l.stage === "klant") w.clients = n(w.clients) + 1;
+    }
+    return [...out.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ ...w, cpl: cpl(w.spend, w.metaLeads) }));
+  };
+  const trend = series(period.since, period.until, monday);
+  const trendMonth = series(period.since, period.until, monthOf);
+  const trendPrev = prevWin ? series(prevWin.since, prevWin.until, monday) : [];
+  const trendMonthPrev = prevWin ? series(prevWin.since, prevWin.until, monthOf) : [];
+
+  // The previous window's GHL figures from the same lead cohort rules as the current period.
+  const prevCohort = prevWin ? leads.filter((l) => l.lead_date >= prevWin.since && l.lead_date <= prevWin.until) : [];
+  const prevGhl = prevWin && ghl ? {
+    leads: prevCohort.length,
+    intakes: prevCohort.filter(isIntake).length,
+    clients: prevCohort.filter((l) => l.stage === "klant").length,
+    revenue: prevCohort.filter((l) => l.stage === "klant").reduce((t, l) => t + n(l.deal_value), 0),
+  } : null;
+
+  // Won deal value per week (client date), the last twelve weeks with data: the forecast chart.
+  const revEnd = dataEnd ?? today;
+  const revStart = monday(addDays(revEnd, -7 * 11));
+  const revenueWeeks = ghlSync ? (() => {
+    const m = new Map<string, { week: string; revenue: number; clients: number }>();
+    for (let w = revStart; w <= revEnd; w = addDays(w, 7)) m.set(w, { week: w, revenue: 0, clients: 0 });
+    for (const l of leads) if (l.stage === "klant" && l.client_date && l.client_date >= revStart && l.client_date <= revEnd) {
+      const e = m.get(monday(l.client_date));
+      if (e) { e.revenue += n(l.deal_value); e.clients += 1; }
+    }
+    return [...m.values()];
+  })() : [];
   const intakesIncomplete = !apptKnown && snapIntakes !== null && snapIntakes > lifeIntakes * 1.2;
   const showsUnseparated = appointmentsView ? !appointmentsView.showMarked : Boolean(ghl && ghl.noShows === 0 && ghl.shows > 0 && ghl.shows === ghl.clients);
   const quality = {
@@ -394,6 +441,18 @@ export async function getClientDashboard(slug: string, params: Record<string, st
       thumbAdId: thumb?.id ?? null, hasThumb: Boolean(thumb), live: g.ads.some((a) => a.status === "Actief"),
       assetStatus: g.asset?.status ?? null, driveUrl: g.asset?.drive_url ?? null,
       spend, metaLeads, cpl: cpl(spend, metaLeads), clients, costPerClient: clients === null ? null : costPerClient(spend, clients), advice, linked: Boolean(g.asset),
+      intakes: ghl ? sum((a) => n(funOf.get(a.meta_ad_id)?.intakes)) : null,
+      metaAdIds: g.ads.map((a) => a.meta_ad_id),
+      campaign: g.ads[0]?.campaign_name ?? null,
+      startedOn: g.ads.map((a) => a.started_on).filter(Boolean).sort()[0] ?? null,
+      driveFileId: g.asset?.drive_file_id ?? null,
+      hook: g.asset?.hook ?? g.ads.find((a) => a.hook)?.hook ?? null,
+      angle: g.asset?.angle ?? g.ads.find((a) => a.angle)?.angle ?? null,
+      script: g.asset?.script ?? null,
+      body: g.asset?.body ?? g.ads.find((a) => a.body)?.body ?? null,
+      headline: g.ads.find((a) => a.headline)?.headline ?? null,
+      format: g.ads[0]?.format ?? null,
+      lifetime: { spend: lSpend, metaLeads: lLeads, clients: ghl ? sum((a) => n(lifeFunOf.get(a.meta_ad_id)?.clients)) : null },
     };
   }).filter((c) => c.spend > 0 || c.live || (c.clients ?? 0) > 0);
   const unusedAssets = assetList.filter((a) => !linkList.some((l) => l.asset_id === a.id && l.match_status !== "afgewezen"));
@@ -416,7 +475,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
 
   return {
     today, client, contract, terms, period, prevWin, historical, dataEnd, metaSync, ghlSync, summary: s, prev,
-    k, prevK, revenue, prevRevenue: null as number | null, trend, guarantee, forecast, creatives, unusedAssets,
+    k, prevK, revenue, prevGhl, trend, trendPrev, trendMonth, trendMonthPrev, revenueWeeks, guarantee, forecast, creatives, unusedAssets,
     assets: assetList, links: linkList, ads: adList, campaigns: campaigns ?? [], structure: [...structure.values()],
     activeAds: activeAds.length, activeCampaigns: activeCampaigns.size,
     shootDays: shootDays ?? [], content: content ?? [], tasks: tasks ?? [], log: log ?? [], plans: plans ?? [],

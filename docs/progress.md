@@ -124,3 +124,39 @@ Tests: +2 schema-tests voor de datadekking.
 - **Ontbreekt (Balans)**: belgegevens, ontvangen omzet en wingdatum, no-shows, betrouwbare intake-fasen in GHL (rapport 55 vs GHL 25), dagbudget, media buyer, 30-dagenstrategie en volgende test (in te vullen door het team), thumbnails van Drive-video's (advertentie-thumbnails worden wel getoond).
 - **Uitgerold voor het hele team (28-11-2026, akkoord Ties)**: `/dashboard/[slug]` is niet langer alleen voor managers; rijbeveiliging bepaalt welke klanten een media buyer ziet, sales leest alleen. Knop "Klantdashboard" op elke accountpagina. Nieuw: zijpaneel "Strategie 30 dagen en volgende test" om de planning in te vullen (gepland → loopt → klaar, of laten vervallen; niets wordt verwijderd).
 - **Klantdashboard in de Softr-app (28-11-2026)**: FITLY OS berekent per klant het volledige dashboard (5 periodes) via `/api/export/klantdashboard` (managers; zelfde KPI-module en beslisregels via `src/lib/dashboard-view.ts`). De export gaat via de privé-bucket `exports` (getekende link, 30 min) naar de Softr-functie `importKlantdashboards` (tabel "Klantdashboards", sleutel = slug, één JSON per klant). Softr-pagina's `/klantdashboard` en `/klantdashboard/$slug` tonen alleen; video's koppelen en planning invullen gebeurt in FITLY OS. Export van alle 15 klanten duurt ±7 minuten: lokaal of per klant (`?klant=slug`) draaien, niet in één Vercel-aanroep (limiet 300 s).
+
+## Master Client Dashboard V3 – pilot Balans Studio (28-11-2026)
+- **Export** (`/api/export/klantdashboard`) uitgebreid:
+  - vorige-periodewaarden voor intakes, klanten, kosten per klant en omzet (zelfde leadcohort-regels);
+  - reeksen per week en maand, plus de vorige periode;
+  - gewonnen dealwaarde per week (prognosegrafiek);
+  - budgetbenutting (adbudget traject naar rato; dagbudget N/B, staat niet in de data);
+  - cohortfunnel;
+  - datakwaliteitslijst;
+  - Meta- en GHL-ID's voor links;
+  - aanbevolen filmdag (6 weken ritme);
+  - creative-details (hook, angle, script, tekst, ad-ID's, looptijdcijfers, signed thumbnails van 7 dagen uit de privé-bucket).
+- **Creative ranking:** alleen boven de testdrempel (€100 spend of 8 leads) op kosten per klant en daarna CPL; creatives onder de drempel volgen erna.
+- **Show-up rate:** alleen bij betrouwbare markering (≥80%), anders N/B.
+- **AI Decision Center** (`decisionCenter` in `src/lib/decision-engine.ts`):
+  - één diagnose, één primaire beslissing en maximaal 3 acties met eigenaar en evaluatiedatum;
+  - feiten, hypotheses en advies apart;
+  - een vastgelegde beslissing blijft staan tot de evaluatie, tenzij het bewijs (knelpunt) verandert.
+- **Softr-pagina `/klantdashboard/$slug` herschreven naar V3:**
+  - header met evaluatie, datakwaliteit, Meta/GHL-links en "Genereer weekupdate";
+  - 7 KPI's met trend;
+  - garantie, prognose en campagne;
+  - beslissingscentrum, en sales met een funnel die alleen doorloopt als de stappen opeenvolgend zijn (contact apart);
+  - trend, creatives en content;
+  - alle verdieping in een zijpaneel.
+- **Knoppen** (Softr-servercode):
+  - advies → taak (Taken, geen dubbele open taak);
+  - beslissing vastleggen (Logboek, soort Beslissing);
+  - concept-weekupdate (Klantupdates, status Concept, per week één).
+- **Softr-veld Klantdashboards:** het dashboard-JSON wordt over twee tekstvelden verdeeld ("Dashboard deel 2"), omdat een veld maximaal ~64 kB houdt.
+- **Open punten:**
+  - mediabuyer voor Balans niet toegewezen (eigenaar acties = N/B);
+  - koppelingen video ↔ advertentie nog niet bevestigd;
+  - thumbnail-links verlopen na 7 dagen (opnieuw exporteren);
+  - 1920 px niet met de screenshottool te controleren (alleen 1440).
+- **Uitrol:** naar de andere 14 klanten pas na akkoord.

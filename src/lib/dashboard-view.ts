@@ -1,5 +1,5 @@
 import type { ClientDashboard } from "@/lib/client-dashboard";
-import { bottleneck, briefing, type EngineInput } from "@/lib/decision-engine";
+import { bottleneck, briefing, decisionCenter, type EngineInput } from "@/lib/decision-engine";
 
 /**
  * The decision part of the client dashboard, shared by the page and the Softr export, so both show
@@ -37,5 +37,6 @@ export function dashboardDecision(d: ClientDashboard) {
     showsUnseparated: d.quality.showsUnseparated,
   };
   const b = bottleneck(input);
-  return { bottleneck: b, briefing: briefing(input, b), ghl: g };
+  const items = briefing(input, b);
+  return { bottleneck: b, briefing: items, decision: decisionCenter(input, b, items, d.mediaBuyer), ghl: g };
 }
