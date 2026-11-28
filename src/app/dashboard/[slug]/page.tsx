@@ -4,7 +4,7 @@ import { ArrowLeft, Building2, CalendarDays, Clock, Database, History, MapPin, R
 import { requireViewer } from "@/lib/auth";
 import { getClientDashboard, type ClientDashboard } from "@/lib/client-dashboard";
 import { DASH_PERIODS, dashPeriodQuery, type DashPeriodKey } from "@/lib/dashboard-period";
-import { bottleneck, briefing, type EngineInput } from "@/lib/decision-engine";
+import { dashboardDecision } from "@/lib/dashboard-view";
 import { STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "@/lib/clients";
 import { DECISION_LABEL } from "@/lib/advice";
 import { bookingRate, change, closingRate, showRate } from "@/lib/kpi";
@@ -26,8 +26,6 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? "
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "onbekend" : `${Math.round(v * 100)}%`);
 const date = (d: string | null | undefined) => (d ? d.split("-").reverse().join("-") : "onbekend");
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
-
-const SEGMENT: Record<string, string> = { ems: "EMS", personal_training: "PT", gym: "Sportschool" };
 
 const PANELS = {
   campagnes: "Campagne- en adsetstructuur",
@@ -71,34 +69,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
     return `${base}?${q.toString()}`;
   };
 
-  const g = d.ghlKnown ? d.ghlTotals : null;
-  const bench = (metric: string) => {
-    const seg = SEGMENT[d.client.type ?? ""] ?? "Overig";
-    const row = (d.benchmarks as { segment: string; period: string; metric: string; median: number | null }[]).find((b) => b.segment === seg && b.metric === metric && b.period === "totaal");
-    return row?.median != null ? Number(row.median) : null;
-  };
-  const tired = d.creatives.filter((c) => c.live && c.advice?.reasons.some((r) => r.toLowerCase().includes("frequentie"))).length;
-  const pausedWinner = d.creatives
-    .filter((c) => !c.live && c.clients !== null && c.clients >= 2 && c.costPerClient !== null)
-    .sort((a, b) => a.costPerClient! - b.costPerClient!)[0];
-  const engineIn: EngineInput = {
-    today: d.today, periodEnd: d.dataEnd ?? d.period.until, historical: d.historical,
-    spend: d.k.spend, metaLeads: d.summary.meta?.metaLeads ?? null, cpl: d.k.cpl, prevCpl: d.prevK?.cpl ?? null, prevKnown: d.prevKnown,
-    accountCpl: d.account.cpl,
-    ghl: g ? { leads: g.leads, intakes: g.intakes, shows: g.shows, noShows: g.noShows, clients: g.clients } : null,
-    bench: { bookingRate: bench("booking_rate"), cpl: bench("cpl"), costPerClient: bench("cost_per_client") },
-    costPerClient: d.k.costPerClient,
-    guarantee: { target: d.guarantee.target, revenue: d.guarantee.revenue, recovery: d.guarantee.recovery, end: d.guarantee.end, daysLeft: d.guarantee.daysLeft },
-    tiredAds: tired,
-    pausedWinner: pausedWinner ? { name: pausedWinner.name, costPerClient: pausedWinner.costPerClient!, clients: pausedWinner.clients! } : null,
-    lastShootDay: (d.shootDays[0] as { shoot_date: string } | undefined)?.shoot_date ?? null,
-    unusedAssets: d.unusedAssets.length,
-    callDataKnown: d.callDataKnown,
-    intakesIncomplete: d.quality.intakesIncomplete,
-    showsUnseparated: d.quality.showsUnseparated,
-  };
-  const b = bottleneck(engineIn);
-  const items = briefing(engineIn, b);
+  const { bottleneck: b, briefing: items, ghl: g } = dashboardDecision(d);
 
   const gq = d.guarantee;
   const gTone = gq.recovery ? "bad" : gq.progress !== null && gq.progress >= 1 ? "good" : "warn";
