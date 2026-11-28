@@ -125,3 +125,8 @@ Eén centrale klantpagina (`/dashboard/[slug]`), tijdens de pilot alleen voor ma
 - **Datakwaliteit**: telt het historische rapport duidelijk meer intakes dan de GHL-fasen (×1,2), dan zijn booking rate en opvolgingsconclusies "onvolledig". Zijn shows niet apart geregistreerd (shows = klanten, 0 no-shows), dan zijn shows en closing rate onbekend.
 - **Video's**: één rij per uniek Drive-bestand (`creative_assets`, sleutel Drive-file-ID). Koppeling met advertenties via `creative_ad_links`: voorstellen op naam/nummer tellen pas mee na bevestiging door een persoon. Video's worden niet openbaar gedeeld; bekijken via Drive met eigen toegang.
 - **Beslisadvies** (`src/lib/decision-engine.ts`): regels met minimumdata (spend ≥ €100, ≥ 20 leads, ≥ 8 shows), gescheiden in feit, hypothese en advies, met evaluatiedatum. "Niets veranderen" is een geldig advies. Er wordt niets in Meta of GHL gewijzigd.
+
+### Belgegevens en afspraken uit GoHighLevel (28-11-2026)
+- **Belpogingen** (`lead_activities`, uit GHL-gesprekken): gebeld = lead met ≥1 belpoging; bereikt = ≥1 opgenomen gesprek (status completed); opnamepercentage = opgenomen / belpogingen; eerste beltijd = mediaan tussen `leads.ghl_created_at` en de eerste belpoging. WhatsApp/sms telt (nog) niet mee.
+- **Afspraken** (`lead_appointments`, uit de GHL-agenda's): intake = lead met een geboekte afspraak (ook als later geannuleerd); gehouden = niet geannuleerd. Shows/no-shows alleen als de klant afspraken als showed/noshow markeert; anders zijn shows en closing onbekend en toont het dashboard **intake → klant** (klanten onder leads met een intake).
+- Geen namen, e-mail of telefoonnummers: alleen ID's, tijdstip, status en agenda/modus.

@@ -122,6 +122,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     { data: assets }, { data: links }, { data: shootDays }, { data: content }, { data: tasks }, { data: log },
     { data: plans }, { data: funnelVersions }, { data: benchmarks }, { data: breakdowns }, { data: updates },
     { data: activities },
+    { data: appointments },
   ] = await Promise.all([
     getCommandCenter({ ...period, key: "eigen" }, client.id),
     prevWin ? getCommandCenter({ key: "eigen", label: "", ...prevWin }, client.id) : Promise.resolve([] as ClientSummary[]),
@@ -147,6 +148,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     supabase.rpc("breakdown_summary", { p_client: client.id, p_type: null }),
     supabase.from("client_updates").select("id, kind, period_start, period_end, status, body").eq("client_id", client.id).order("period_start", { ascending: false }).limit(6),
     supabase.from("lead_activities").select("lead_id, kind, mode, happened_at, reached").eq("client_id", client.id).order("happened_at").limit(5000),
+    supabase.from("lead_appointments").select("lead_id, calendar_kind, status, starts_at").eq("client_id", client.id).order("starts_at").limit(5000),
   ]);
 
   const s = summary;
@@ -254,8 +256,47 @@ export async function getClientDashboard(slug: string, params: Record<string, st
   const lifeIntakes = leads.filter((l) => l.reached_intake).length;
   const lifeShows = leads.filter((l) => l.reached_show).length;
   const snapIntakes = totalSnap?.metrics?.intakes ?? null;
-  const intakesIncomplete = snapIntakes !== null && snapIntakes > lifeIntakes * 1.2;
-  const showsUnseparated = Boolean(ghl && ghl.noShows === 0 && ghl.shows > 0 && ghl.shows === ghl.clients);
+  // Appointments from the GHL calendars are the source for intakes when they are stored: a lead
+  // that booked an intake (even if cancelled later) counts as booked. Shows only count when the client
+  // marks appointments as showed / no-show in GHL.
+  type Appt = { lead_id: string; calendar_kind: string; status: string; starts_at: string };
+  const appts = ((appointments ?? []) as Appt[]).filter((a) => a.status !== "invalid");
+  const apptKnown = appts.length > 0;
+  const cohortAppts = appts.filter((a) => cohortIds.has(a.lead_id));
+  const bookedLeads = new Set(cohortAppts.map((a) => a.lead_id));
+  const keptLeads = new Set(cohortAppts.filter((a) => a.status !== "cancelled").map((a) => a.lead_id));
+  const showMarked = appts.some((a) => a.status === "showed" || a.status === "noshow");
+  const apptShows = new Set(cohortAppts.filter((a) => a.status === "showed").map((a) => a.lead_id));
+  const apptNoShows = new Set(cohortAppts.filter((a) => a.status === "noshow" && !apptShows.has(a.lead_id)).map((a) => a.lead_id));
+  const wonLeads = new Set(cohort.filter((l) => l.stage === "klant").map((l) => l.id));
+  const appointmentsView = apptKnown && ghl
+    ? {
+        bookedLeads: bookedLeads.size,
+        keptLeads: keptLeads.size,
+        cancelledOnly: bookedLeads.size - keptLeads.size,
+        appointments: cohortAppts.length,
+        showMarked,
+        shows: showMarked ? apptShows.size : null,
+        noShows: showMarked ? apptNoShows.size : null,
+        // Clients among leads that booked an intake: the closing step we can measure without shows.
+        intakeToClient: ratio([...wonLeads].filter((id) => bookedLeads.has(id)).length, bookedLeads.size),
+        wonWithoutIntake: [...wonLeads].filter((id) => !bookedLeads.has(id)).length,
+      }
+    : null;
+  if (appointmentsView && ghl) {
+    // The figures shown and used for advice come from the calendar, not from the stage flags.
+    ghl.intakes = appointmentsView.bookedLeads;
+    if (appointmentsView.shows !== null) {
+      ghl.shows = appointmentsView.shows;
+      ghl.noShows = appointmentsView.noShows ?? 0;
+    }
+  }
+  if (apptKnown) {
+    // Weekly intakes in the trend from the same calendar data.
+    for (const w of trend) w.intakes = ghl ? cohort.filter((l) => monday(l.lead_date) === w.week && bookedLeads.has(l.id)).length : null;
+  }
+  const intakesIncomplete = !apptKnown && snapIntakes !== null && snapIntakes > lifeIntakes * 1.2;
+  const showsUnseparated = Boolean(ghl && !(appointmentsView?.showMarked) && ghl.noShows === 0 && ghl.shows > 0 && ghl.shows === ghl.clients);
   const quality = {
     intakesIncomplete,
     reportIntakes: snapIntakes,
@@ -358,6 +399,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     snapshots: snaps, callDataKnown, followUp,
     mediaBuyer: assignee ? assignee.full_name ?? assignee.email : null,
     lastOptimisation, week, account,
+    appointments: appointmentsView,
     ghlTotals: ghl ?? emptyGhl(), ghlKnown: Boolean(ghl),
     bookingRate: ghl ? ratio(ghl.intakes, ghl.leads) : null,
   };
