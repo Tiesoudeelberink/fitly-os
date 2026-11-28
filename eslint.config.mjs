@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Backup copy of the Softr app: its own toolchain, not part of this build.
+    "softr-app/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

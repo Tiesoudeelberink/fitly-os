@@ -1,0 +1,344 @@
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+
+@import 'shadcn/tailwind.css';
+
+@import '@fontsource-variable/inter';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f7f8fa;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.884 0.181 95.3);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: #6b7280;
+  --accent: oklch(0.97 0.06 98);
+  --accent-foreground: oklch(0.145 0 0);
+  --destructive: #dc4141;
+  --destructive-soft: #fdebec;
+  --warning: #e9a23b;
+  --warning-strong: #a16207;
+  --warning-soft: #fff4e2;
+  --positive: #159653;
+  --positive-soft: #e8f7ed;
+  --ai: #8654e8;
+  --ai-strong: #6d28d9;
+  --ai-soft: #f3edff;
+  --unknown: #9ca3af;
+  --unknown-soft: #f3f4f6;
+  --border: #e5e7eb;
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.82 0.17 95);
+  --chart-1: oklch(0.82 0.17 95);
+  --chart-2: oklch(0.62 0.16 255);
+  --chart-3: oklch(0.7 0.14 160);
+  --chart-4: oklch(0.77 0.15 75);
+  --chart-5: oklch(0.705 0.015 286.067);
+  --radius: 0.5rem;
+  --sidebar: #0b0b0b;
+  --sidebar-foreground: oklch(0.93 0 0);
+  --sidebar-primary: oklch(0.884 0.181 95.3);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.24 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.24 0 0);
+  --sidebar-ring: oklch(0.884 0.181 95.3);
+  --page-logo-on-light: block;
+  --page-logo-on-dark: none;
+  --sidebar-logo-on-light: none;
+  --sidebar-logo-on-dark: block;
+}
+
+.dark {
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.17 0.005 285.823);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.17 0.005 285.823);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.884 0.181 95.3);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-soft: oklch(0.3 0.08 25);
+  --warning: oklch(0.84 0.19 83);
+  --warning-strong: oklch(0.86 0.15 83);
+  --warning-soft: oklch(0.3 0.06 80);
+  --positive: oklch(0.78 0.16 150);
+  --positive-soft: oklch(0.3 0.06 150);
+  --ai: oklch(0.7 0.17 295);
+  --ai-strong: oklch(0.78 0.14 295);
+  --ai-soft: oklch(0.28 0.06 295);
+  --unknown: oklch(0.6 0.01 286);
+  --unknown-soft: oklch(0.25 0.005 286);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.82 0.17 95);
+  --chart-1: oklch(0.884 0.181 95.3);
+  --chart-2: oklch(0.68 0.15 255);
+  --chart-3: oklch(0.72 0.14 160);
+  --chart-4: oklch(0.8 0.14 75);
+  --chart-5: oklch(0.552 0.016 285.938);
+  --sidebar: oklch(0.16 0.005 285.823);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.884 0.181 95.3);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.274 0.006 286.033);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.552 0.016 285.938);
+  --page-logo-on-light: none;
+  --page-logo-on-dark: block;
+  --sidebar-logo-on-light: none;
+  --sidebar-logo-on-dark: block;
+}
+
+@theme inline {
+  --font-sans: 'Poppins', 'Inter Variable', sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-ai: var(--ai);
+  --color-ai-strong: var(--ai-strong);
+  --color-ai-soft: var(--ai-soft);
+  --color-unknown: var(--unknown);
+  --color-unknown-soft: var(--unknown-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-heading: var(--font-sans);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-heading;
+  }
+  /*
+   * Tailwind v4 gives buttons the default cursor. Enabled controls get the pointer.
+   * Base UI renders checkboxes, switches and radios as spans. It marks them disabled with aria-disabled.
+   */
+  :is(
+    button,
+    [role='button'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [role^='menuitem'],
+    [role='option']
+  ):not(:disabled, [aria-disabled='true']) {
+    cursor: pointer;
+  }
+  /* A label that wraps or directly follows an enabled checkbox, radio or switch toggles it on click. */
+  input:is([type='checkbox'], [type='radio']):not(:disabled) + label,
+  label:has(input:is([type='checkbox'], [type='radio']):not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
+/* The upload's drop tile fills on hover and while files are dragged over it, and fades when disabled. */
+[data-kit='attachment-input']
+  > [data-slot='attachment']:has(> input[type='file']) {
+  &:is(:hover, [data-dragging]) {
+    background-color: var(--muted);
+  }
+
+  &[data-disabled] {
+    opacity: 0.5;
+  }
+}
+
+/*
+ * A computed value in a form: outlined, never filled, with a lock at the end. Only in a form's field,
+ * so a drawer still shows the value as plain text.
+ */
+[data-slot='field'] > [data-kit='read-only-value'] {
+  /* As tall as an input, so the Scale setting moves both together. */
+  min-height: var(--height-8);
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-lg);
+  color: var(--foreground);
+
+  & > svg {
+    display: block;
+    margin-top: 0;
+  }
+}
+
+/*
+ * In a list with an open item, the open one reads stronger than a hovered one.
+ * Outside any layer, so it wins over the item's own utilities.
+ */
+[role='list']:has([data-slot='item'][aria-current]) a[data-slot='item'] {
+  &[aria-current] {
+    background-color: var(--color-muted);
+  }
+  &:not([aria-current]):hover {
+    background-color: color-mix(in oklab, var(--color-muted) 50%, transparent);
+  }
+}
+
+@theme {
+  --height-0_5: 0.125rem;
+  --height-1: 0.25rem;
+  --height-1_5: 0.375rem;
+  --height-2: 0.5rem;
+  --height-2_5: 0.625rem;
+  --height-3: 0.75rem;
+  --height-3_5: 0.875rem;
+  --height-4: 1rem;
+  --height-4_5: 1.125rem;
+  --height-5: 1.25rem;
+  --height-5_5: 1.375rem;
+  --height-6: 1.5rem;
+  --height-6_5: 1.625rem;
+  --height-7: 1.75rem;
+  --height-7_5: 1.875rem;
+  --height-8: 2rem;
+  --height-8_5: 2.125rem;
+  --height-9: 2.25rem;
+  --height-9_5: 2.375rem;
+  --height-10: 2.5rem;
+  --height-10_5: 2.625rem;
+  --height-11: 2.75rem;
+  --height-11_5: 2.875rem;
+  --height-12: 3rem;
+  --size-2: 0.5rem;
+  --size-2_5: 0.625rem;
+  --size-3: 0.75rem;
+  --size-3_5: 0.875rem;
+  --size-4: 1rem;
+  --size-4_5: 1.125rem;
+  --size-5: 1.25rem;
+  --size-5_5: 1.375rem;
+  --size-6: 1.5rem;
+  --size-6_5: 1.625rem;
+  --size-7: 1.75rem;
+  --size-7_5: 1.875rem;
+  --size-8: 2rem;
+  --size-8_5: 2.125rem;
+  --size-9: 2.25rem;
+  --size-9_5: 2.375rem;
+  --size-10: 2.5rem;
+  --size-10_5: 2.625rem;
+  --size-11: 2.75rem;
+  --size-11_5: 2.875rem;
+  --size-12: 3rem;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --height-0_5: 0.125rem;
+    --height-1: 0.25rem;
+    --height-1_5: 0.375rem;
+    --height-2: 0.5rem;
+    --height-2_5: 0.625rem;
+    --height-3: 0.75rem;
+    --height-3_5: 0.875rem;
+    --height-4: 1rem;
+    --height-4_5: 1.125rem;
+    --height-5: 1.25rem;
+    --height-5_5: 1.375rem;
+    --height-6: 1.5rem;
+    --height-6_5: 1.625rem;
+    --height-7: 1.75rem;
+    --height-7_5: 1.875rem;
+    --height-8: 2rem;
+    --height-8_5: 2.125rem;
+    --height-9: 2.25rem;
+    --height-9_5: 2.375rem;
+    --height-10: 2.5rem;
+    --height-10_5: 2.625rem;
+    --height-11: 2.75rem;
+    --height-11_5: 2.875rem;
+    --height-12: 3rem;
+    --size-2: 0.5rem;
+    --size-2_5: 0.625rem;
+    --size-3: 0.75rem;
+    --size-3_5: 0.875rem;
+    --size-4: 1rem;
+    --size-4_5: 1.125rem;
+    --size-5: 1.25rem;
+    --size-5_5: 1.375rem;
+    --size-6: 1.5rem;
+    --size-6_5: 1.625rem;
+    --size-7: 1.75rem;
+    --size-7_5: 1.875rem;
+    --size-8: 2rem;
+    --size-8_5: 2.125rem;
+    --size-9: 2.25rem;
+    --size-9_5: 2.375rem;
+    --size-10: 2.5rem;
+    --size-10_5: 2.625rem;
+    --size-11: 2.75rem;
+    --size-11_5: 2.875rem;
+    --size-12: 3rem;
+  }
+}
