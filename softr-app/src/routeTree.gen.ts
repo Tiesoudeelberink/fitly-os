@@ -35,6 +35,8 @@ import { Route as AppLogboekIndexRouteImport } from './routes/_app/logboek/index
 import { Route as AppResultatenIndexRouteImport } from './routes/_app/resultaten/index'
 import { Route as AppTakenIndexRouteImport } from './routes/_app/taken/index'
 import { Route as AppUpdatesIndexRouteImport } from './routes/_app/updates/index'
+import { Route as AppWeeklyIndexRouteImport } from './routes/_app/weekly/index'
+import { Route as AppWeeklySlugRouteImport } from './routes/_app/weekly/$slug'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -164,6 +166,16 @@ const AppUpdatesIndexRoute = AppUpdatesIndexRouteImport.update({
   path: '/updates/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWeeklyIndexRoute = AppWeeklyIndexRouteImport.update({
+  id: '/weekly/',
+  path: '/weekly/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWeeklySlugRoute = AppWeeklySlugRouteImport.update({
+  id: '/weekly/$slug',
+  path: '/weekly/$slug',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -180,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/sso-authentication': typeof AuthSsoAuthenticationRoute
   '/klantdashboard/$slug': typeof AppKlantdashboardSlugRoute
   '/klanten/$recordId': typeof AppKlantenRecordIdRoute
+  '/weekly/$slug': typeof AppWeeklySlugRoute
   '/content/': typeof AppContentIndexRoute
   '/creatives/': typeof AppCreativesIndexRoute
   '/funnel/': typeof AppFunnelIndexRoute
@@ -190,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/resultaten/': typeof AppResultatenIndexRoute
   '/taken/': typeof AppTakenIndexRoute
   '/updates/': typeof AppUpdatesIndexRoute
+  '/weekly/': typeof AppWeeklyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
@@ -206,6 +220,7 @@ export interface FileRoutesByTo {
   '/sso-authentication': typeof AuthSsoAuthenticationRoute
   '/klantdashboard/$slug': typeof AppKlantdashboardSlugRoute
   '/klanten/$recordId': typeof AppKlantenRecordIdRoute
+  '/weekly/$slug': typeof AppWeeklySlugRoute
   '/content': typeof AppContentIndexRoute
   '/creatives': typeof AppCreativesIndexRoute
   '/funnel': typeof AppFunnelIndexRoute
@@ -216,6 +231,7 @@ export interface FileRoutesByTo {
   '/resultaten': typeof AppResultatenIndexRoute
   '/taken': typeof AppTakenIndexRoute
   '/updates': typeof AppUpdatesIndexRoute
+  '/weekly': typeof AppWeeklyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -235,6 +251,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/klantdashboard/$slug': typeof AppKlantdashboardSlugRoute
   '/_app/klanten/$recordId': typeof AppKlantenRecordIdRoute
+  '/_app/weekly/$slug': typeof AppWeeklySlugRoute
   '/_app/content/': typeof AppContentIndexRoute
   '/_app/creatives/': typeof AppCreativesIndexRoute
   '/_app/funnel/': typeof AppFunnelIndexRoute
@@ -245,6 +262,7 @@ export interface FileRoutesById {
   '/_app/resultaten/': typeof AppResultatenIndexRoute
   '/_app/taken/': typeof AppTakenIndexRoute
   '/_app/updates/': typeof AppUpdatesIndexRoute
+  '/_app/weekly/': typeof AppWeeklyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -263,6 +281,7 @@ export interface FileRouteTypes {
     | '/sso-authentication'
     | '/klantdashboard/$slug'
     | '/klanten/$recordId'
+    | '/weekly/$slug'
     | '/content/'
     | '/creatives/'
     | '/funnel/'
@@ -273,6 +292,7 @@ export interface FileRouteTypes {
     | '/resultaten/'
     | '/taken/'
     | '/updates/'
+    | '/weekly/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -289,6 +309,7 @@ export interface FileRouteTypes {
     | '/sso-authentication'
     | '/klantdashboard/$slug'
     | '/klanten/$recordId'
+    | '/weekly/$slug'
     | '/content'
     | '/creatives'
     | '/funnel'
@@ -299,6 +320,7 @@ export interface FileRouteTypes {
     | '/resultaten'
     | '/taken'
     | '/updates'
+    | '/weekly'
   id:
     | '__root__'
     | '/_app'
@@ -317,6 +339,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/klantdashboard/$slug'
     | '/_app/klanten/$recordId'
+    | '/_app/weekly/$slug'
     | '/_app/content/'
     | '/_app/creatives/'
     | '/_app/funnel/'
@@ -327,6 +350,7 @@ export interface FileRouteTypes {
     | '/_app/resultaten/'
     | '/_app/taken/'
     | '/_app/updates/'
+    | '/_app/weekly/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -518,6 +542,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUpdatesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/weekly/': {
+      id: '/_app/weekly/'
+      path: '/weekly'
+      fullPath: '/weekly/'
+      preLoaderRoute: typeof AppWeeklyIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/weekly/$slug': {
+      id: '/_app/weekly/$slug'
+      path: '/weekly/$slug'
+      fullPath: '/weekly/$slug'
+      preLoaderRoute: typeof AppWeeklySlugRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -529,6 +567,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppKlantdashboardSlugRoute: typeof AppKlantdashboardSlugRoute
   AppKlantenRecordIdRoute: typeof AppKlantenRecordIdRoute
+  AppWeeklySlugRoute: typeof AppWeeklySlugRoute
   AppContentIndexRoute: typeof AppContentIndexRoute
   AppCreativesIndexRoute: typeof AppCreativesIndexRoute
   AppFunnelIndexRoute: typeof AppFunnelIndexRoute
@@ -539,6 +578,7 @@ interface AppRouteChildren {
   AppResultatenIndexRoute: typeof AppResultatenIndexRoute
   AppTakenIndexRoute: typeof AppTakenIndexRoute
   AppUpdatesIndexRoute: typeof AppUpdatesIndexRoute
+  AppWeeklyIndexRoute: typeof AppWeeklyIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -549,6 +589,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppKlantdashboardSlugRoute: AppKlantdashboardSlugRoute,
   AppKlantenRecordIdRoute: AppKlantenRecordIdRoute,
+  AppWeeklySlugRoute: AppWeeklySlugRoute,
   AppContentIndexRoute: AppContentIndexRoute,
   AppCreativesIndexRoute: AppCreativesIndexRoute,
   AppFunnelIndexRoute: AppFunnelIndexRoute,
@@ -559,6 +600,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppResultatenIndexRoute: AppResultatenIndexRoute,
   AppTakenIndexRoute: AppTakenIndexRoute,
   AppUpdatesIndexRoute: AppUpdatesIndexRoute,
+  AppWeeklyIndexRoute: AppWeeklyIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

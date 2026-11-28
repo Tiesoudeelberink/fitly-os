@@ -61,7 +61,6 @@ import {
 import type { Journeys } from '#/components/KlantdashboardDrawers.tsx'
 import {
   createTaskFromAdvice,
-  generateWeekupdate,
   loadDecisions,
   loadKlantdashboard,
   recordDecision,
@@ -1740,8 +1739,6 @@ function DashboardPage() {
   const { d, bijgewerkt, decisions } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const [weekMsg, setWeekMsg] = useState<string | null>(null)
-  const [weekBusy, setWeekBusy] = useState(false)
   const p =
     d.periods.find((x) => x.key === search.periode) ??
     d.periods.find((x) => x.key === 'eerste3m') ??
@@ -1785,22 +1782,6 @@ function DashboardPage() {
   const ghlUrl = d.ids?.ghlLocation
     ? `https://app.gohighlevel.com/v2/location/${d.ids.ghlLocation}/dashboard`
     : null
-  const weekupdate = async () => {
-    setWeekBusy(true)
-    setWeekMsg(null)
-    try {
-      const r = await generateWeekupdate({ data: { slug: d.slug } })
-      setWeekMsg(
-        r.existing
-          ? 'Concept voor deze week bestaat al in Klantupdates.'
-          : 'Concept-weekupdate aangemaakt in Klantupdates.',
-      )
-    } catch (e) {
-      setWeekMsg(e instanceof Error ? e.message : 'Weekupdate maken mislukt.')
-    } finally {
-      setWeekBusy(false)
-    }
-  }
   const gTone: Tone = g.recovery
     ? 'bad'
     : g.progress === null
@@ -1964,20 +1945,12 @@ function DashboardPage() {
             ) : null}
             <Button
               size="sm"
-              disabled={weekBusy}
-              onClick={() => void weekupdate()}
+              nativeButton={false}
+              render={<Link to="/weekly/$slug" params={{ slug: d.slug }} />}
             >
-              <Sparkles className="size-3.5" /> Genereer weekupdate
+              <Sparkles className="size-3.5" /> Weekupdates & weekplan
             </Button>
           </div>
-          {weekMsg ? (
-            <p className="text-xs font-medium" role="status">
-              {weekMsg}{' '}
-              <Link to="/updates" className="underline">
-                Bekijken
-              </Link>
-            </p>
-          ) : null}
         </div>
       </div>
 

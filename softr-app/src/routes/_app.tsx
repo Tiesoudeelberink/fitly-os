@@ -37,6 +37,7 @@ import {
   CalendarRange,
   Upload,
   PanelsTopLeft,
+  CalendarCheck2,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -138,6 +139,12 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
     to: '/',
     label: 'Accounts',
     icon: LayoutDashboard,
+    visibility: TEAM_VISIBILITY,
+  },
+  {
+    to: '/weekly',
+    label: 'Weekly Intelligence',
+    icon: CalendarCheck2,
     visibility: TEAM_VISIBILITY,
   },
   {

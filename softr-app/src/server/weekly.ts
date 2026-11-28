@@ -338,7 +338,9 @@ export const loadWeeklyOverview = createServerFn().handler(
           openTasks: openBy.get(name) ?? 0,
         }
       })
-      .sort((a, b) => b.urgency - a.urgency || a.name.localeCompare(b.name, 'nl'))
+      .sort(
+        (a, b) => b.urgency - a.urgency || a.name.localeCompare(b.name, 'nl'),
+      )
   },
 )
 
@@ -407,38 +409,32 @@ export const loadWeeklyClient = createServerFn()
     return {
       klantId,
       dashboard: docOf(row.fields),
-      tasks: tasks.records.map(
-        (t): WeeklyTask => ({
-          id: t.id,
-          title: fieldText(t.fields.Titel),
-          details: fieldText(t.fields.details),
-          open: linkId(t.fields.Status) === TAKEN_OPEN,
-          deadline: dateText(t.fields.deadline),
-          owner: linksOf(t.fields.toegewezenAan)[0]?.label ?? null,
-        }),
-      ),
-      drafts: drafts.records.map(
-        (u): WeeklyDraft => ({
-          id: u.id,
-          title: fieldText(u.fields.Titel),
-          sent: linkId(u.fields.Status) === UPDATE_SENT,
-          since: dateText(u.fields.periodeVan),
-          until: dateText(u.fields.periodeTotEnMet),
-          text: fieldText(u.fields.tekst),
-          sentOn: dateText(u.fields.verstuurdOp),
-        }),
-      ),
-      notes: notes.records.map(
-        (n): WeeklyNote => ({
-          id: n.id,
-          title: fieldText(n.fields.Titel),
-          details: fieldText(n.fields.details),
-          date: dateText(n.fields.datum),
-          soort: linksOf(n.fields.soort)[0]?.label ?? null,
-          type: linksOf(n.fields.notitietype)[0]?.label ?? null,
-          by: linksOf(n.fields.door)[0]?.label ?? null,
-        }),
-      ),
+      tasks: tasks.records.map((t): WeeklyTask => ({
+        id: t.id,
+        title: fieldText(t.fields.Titel),
+        details: fieldText(t.fields.details),
+        open: linkId(t.fields.Status) === TAKEN_OPEN,
+        deadline: dateText(t.fields.deadline),
+        owner: linksOf(t.fields.toegewezenAan)[0]?.label ?? null,
+      })),
+      drafts: drafts.records.map((u): WeeklyDraft => ({
+        id: u.id,
+        title: fieldText(u.fields.Titel),
+        sent: linkId(u.fields.Status) === UPDATE_SENT,
+        since: dateText(u.fields.periodeVan),
+        until: dateText(u.fields.periodeTotEnMet),
+        text: fieldText(u.fields.tekst),
+        sentOn: dateText(u.fields.verstuurdOp),
+      })),
+      notes: notes.records.map((n): WeeklyNote => ({
+        id: n.id,
+        title: fieldText(n.fields.Titel),
+        details: fieldText(n.fields.details),
+        date: dateText(n.fields.datum),
+        soort: linksOf(n.fields.soort)[0]?.label ?? null,
+        type: linksOf(n.fields.notitietype)[0]?.label ?? null,
+        by: linksOf(n.fields.door)[0]?.label ?? null,
+      })),
     }
   })
 
@@ -463,7 +459,9 @@ export const addWeeklyNote = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data, context }) => {
     if (!context.user?.userGroupIds.some((g) => TEAM.includes(g)))
-      throw new Error('Alleen managers en media buyers mogen notities toevoegen.')
+      throw new Error(
+        'Alleen managers en media buyers mogen notities toevoegen.',
+      )
     const owner = await auth.currentUserRow(context.user, usersQuery, 'Email')
     if (!owner) throw new Error('Je account staat niet in Users.')
     const created = await ds.create(noteCreate, {

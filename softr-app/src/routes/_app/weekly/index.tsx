@@ -50,7 +50,9 @@ const match = (r: WeeklyRow, f: Filter) => {
     case 'actie':
       return r.decision === 'optimaliseren' || r.decision === 'recovery'
     case 'behouden':
-      return r.decision === 'behouden' || r.decision === 'opschaling_onderzoeken'
+      return (
+        r.decision === 'behouden' || r.decision === 'opschaling_onderzoeken'
+      )
     case 'monitoren':
       return r.decision === 'monitoren'
     case 'sales':
@@ -87,7 +89,8 @@ const eur = (v: number | null, dec = false) =>
   v === null
     ? 'N/B'
     : `€${v.toLocaleString('nl-NL', { minimumFractionDigits: dec ? 2 : 0, maximumFractionDigits: dec ? 2 : 0 })}`
-const num = (v: number | null) => (v === null ? 'N/B' : v.toLocaleString('nl-NL'))
+const num = (v: number | null) =>
+  v === null ? 'N/B' : v.toLocaleString('nl-NL')
 
 const DECISION_TONE: Record<string, string> = {
   recovery: 'border-destructive/25 bg-destructive-soft text-destructive',
@@ -135,11 +138,13 @@ function WeeklyPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Weekly Intelligence</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Weekly Intelligence
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Alle klanten voor de weekreview, meest urgente eerst. Cijfers: laatste 7 dagen met
-          data per klant (zie datum per klant). Urgentie volgt uit de beslisregels, niet uit
-          CPL alleen.
+          Alle klanten voor de weekreview, meest urgente eerst. Cijfers: laatste
+          7 dagen met data per klant (zie datum per klant). Urgentie volgt uit
+          de beslisregels, niet uit CPL alleen.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
@@ -156,8 +161,16 @@ function WeeklyPage() {
           value={rows.filter((r) => match(r, 'behouden')).length}
           tone="text-positive"
         />
-        <Counter icon={Eye} label="Monitoren" value={rows.filter((r) => match(r, 'monitoren')).length} />
-        <Counter icon={CalendarCheck} label="Analyses beschikbaar" value={analysed.length} />
+        <Counter
+          icon={Eye}
+          label="Monitoren"
+          value={rows.filter((r) => match(r, 'monitoren')).length}
+        />
+        <Counter
+          icon={CalendarCheck}
+          label="Analyses beschikbaar"
+          value={analysed.length}
+        />
         <Counter
           icon={Send}
           label="Weekupdate nog versturen"
@@ -175,10 +188,16 @@ function WeeklyPage() {
           <button
             key={f}
             type="button"
-            onClick={() => void navigate({ search: { filter: f === 'alle' ? undefined : f } })}
+            onClick={() =>
+              void navigate({
+                search: { filter: f === 'alle' ? undefined : f },
+              })
+            }
             className={cn(
               'rounded-full border px-3 py-1 text-xs font-medium',
-              filter === f ? 'border-ai bg-ai text-white' : 'bg-card text-muted-foreground hover:bg-muted',
+              filter === f
+                ? 'border-ai bg-ai text-white'
+                : 'bg-card text-muted-foreground hover:bg-muted',
             )}
           >
             {FILTERS[f]} ({rows.filter((r) => match(r, f)).length})
@@ -186,7 +205,7 @@ function WeeklyPage() {
         ))}
       </div>
       <div className="overflow-x-auto rounded-2xl border bg-card">
-        <table className="w-full min-w-[1100px] text-xs">
+        <table className="w-full min-w-[1040px] text-xs">
           <thead className="text-left whitespace-nowrap text-muted-foreground">
             <tr className="border-b">
               <th className="px-3 py-2">Klant</th>
@@ -207,7 +226,10 @@ function WeeklyPage() {
           </thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.slug} className="border-b last:border-0 hover:bg-muted/50">
+              <tr
+                key={r.slug}
+                className="border-b last:border-0 hover:bg-muted/50"
+              >
                 <td className="px-3 py-2">
                   <Link
                     to="/weekly/$slug"
@@ -226,7 +248,9 @@ function WeeklyPage() {
                       <span className="block truncate">{r.name}</span>
                       <span className="block text-[10px] font-normal text-muted-foreground">
                         {r.mediaBuyer ?? 'Media buyer: niet toegewezen'} · t/m{' '}
-                        {r.dataEnd ? r.dataEnd.split('-').reverse().join('-') : 'N/B'}
+                        {r.dataEnd
+                          ? r.dataEnd.split('-').reverse().join('-')
+                          : 'N/B'}
                       </span>
                     </span>
                   </Link>
@@ -234,21 +258,46 @@ function WeeklyPage() {
                 <td className="px-2 py-2 whitespace-nowrap">
                   {r.week ? `Week ${r.week}` : 'N/B'}
                   <span className="block text-[10px] text-muted-foreground">
-                    {r.weeksLeft === null ? 'looptijd N/B' : r.weeksLeft === 0 ? 'termijn voorbij' : `nog ${r.weeksLeft} wk`}
+                    {r.weeksLeft === null
+                      ? 'looptijd N/B'
+                      : r.weeksLeft === 0
+                        ? 'termijn voorbij'
+                        : `nog ${r.weeksLeft} wk`}
                   </span>
                 </td>
-                <td className="px-2 py-2 text-right tabular-nums">{eur(r.spend)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(r.metaLeads)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{eur(r.cpl, true)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(r.telIntakes)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(r.locIntakes)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(r.shows)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(r.clients)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{eur(r.costPerClient)}</td>
-                <td className="max-w-64 px-2 py-2">
-                  <span className="line-clamp-2">{r.insight ?? 'Nog geen analyse (export zonder beslisregels).'}</span>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {eur(r.spend)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {num(r.metaLeads)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {eur(r.cpl, true)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {num(r.telIntakes)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {num(r.locIntakes)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {num(r.shows)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {num(r.clients)}
+                </td>
+                <td className="px-1.5 py-2 text-right whitespace-nowrap tabular-nums">
+                  {eur(r.costPerClient)}
+                </td>
+                <td className="max-w-52 px-2 py-2">
+                  <span className="line-clamp-2">
+                    {r.insight ??
+                      'Nog geen analyse (export zonder beslisregels).'}
+                  </span>
                   {r.recommendation ? (
-                    <span className="block truncate text-[10px] text-muted-foreground">→ {r.recommendation}</span>
+                    <span className="block truncate text-[10px] text-muted-foreground">
+                      → {r.recommendation}
+                    </span>
                   ) : null}
                 </td>
                 <td className="px-2 py-2">
@@ -272,15 +321,18 @@ function WeeklyPage() {
                     {r.updateStatus}
                   </span>
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{r.openTasks}</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {r.openTasks}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Klanten zonder recente export uit FITLY OS tonen N/B; lees ze opnieuw in via Import. De
-        weekupdate-status gaat over de laatst volledige rapportageweek.
+        Klanten zonder recente export uit FITLY OS tonen N/B; lees ze opnieuw in
+        via Import. De weekupdate-status gaat over de laatst volledige
+        rapportageweek.
       </p>
     </div>
   )
