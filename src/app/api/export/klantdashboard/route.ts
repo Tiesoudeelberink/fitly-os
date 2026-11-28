@@ -88,7 +88,8 @@ function periodView(d: ClientDashboard) {
     creatives: [...d.creatives]
       // Ranked on cost per client, then CPL, but only above the test threshold; the rest follows.
       .sort((a, b) => Number(tested(b)) - Number(tested(a)) || (a.costPerClient ?? Infinity) - (b.costPerClient ?? Infinity) || (a.cpl ?? Infinity) - (b.cpl ?? Infinity))
-      .slice(0, 12)
+      // The 12 best, plus every ad that is live now: a new ad must be visible even before it ranks.
+      .filter((c, i) => i < 12 || c.live)
       // Per period only the figures; names, texts, thumbnails and lifetime figures are in creativeInfo once.
       .map((c) => ({
         key: c.key, tested: tested(c), live: c.live,
