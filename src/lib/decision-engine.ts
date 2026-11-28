@@ -64,7 +64,7 @@ export function bottleneck(i: EngineInput): Bottleneck {
     if (!i.showsUnseparated && enoughData(g.shows, MIN_BASE.shows) && closing !== null && closing < 0.4) {
       return { key: "sales", label: "Closing", detail: `Closing rate ${pct(closing)} (${g.clients} klanten uit ${g.shows} shows).`, tone: "warn" };
     }
-    const show = g.noShows > 0 ? ratio(g.shows, g.shows + g.noShows) : null;
+    const show = !i.showsUnseparated && g.noShows > 0 ? ratio(g.shows, g.shows + g.noShows) : null;
     if (show !== null && enoughData(g.shows + g.noShows, MIN_BASE.shows) && show < 0.6) {
       return { key: "show", label: "Show-up", detail: `Show-up rate ${pct(show)} (${g.noShows} no-shows).`, tone: "warn" };
     }

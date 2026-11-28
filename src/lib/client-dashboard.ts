@@ -123,6 +123,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     { data: plans }, { data: funnelVersions }, { data: benchmarks }, { data: breakdowns }, { data: updates },
     { data: activities },
     { data: appointments },
+    { data: stageHistory },
   ] = await Promise.all([
     getCommandCenter({ ...period, key: "eigen" }, client.id),
     prevWin ? getCommandCenter({ key: "eigen", label: "", ...prevWin }, client.id) : Promise.resolve([] as ClientSummary[]),
@@ -149,6 +150,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     supabase.from("client_updates").select("id, kind, period_start, period_end, status, body").eq("client_id", client.id).order("period_start", { ascending: false }).limit(6),
     supabase.from("lead_activities").select("lead_id, kind, mode, happened_at, reached").eq("client_id", client.id).order("happened_at").limit(5000),
     supabase.from("lead_appointments").select("lead_id, calendar_kind, status, starts_at").eq("client_id", client.id).order("starts_at").limit(5000),
+    supabase.from("lead_stage_events").select("lead_id, to_stage, happened_at").eq("client_id", client.id).order("happened_at").limit(10000),
   ]);
 
   const s = summary;
@@ -256,47 +258,72 @@ export async function getClientDashboard(slug: string, params: Record<string, st
   const lifeIntakes = leads.filter((l) => l.reached_intake).length;
   const lifeShows = leads.filter((l) => l.reached_show).length;
   const snapIntakes = totalSnap?.metrics?.intakes ?? null;
-  // Appointments from the GHL calendars are the source for intakes when they are stored: a lead
-  // that booked an intake (even if cancelled later) counts as booked. Shows only count when the client
-  // marks appointments as showed / no-show in GHL.
+  // Intakes, shows and no-shows from two GHL sources together: the calendars (booked appointments,
+  // cancelled or not) and the pipeline history (every stage a lead passed, also when it moved on
+  // later). Telephone and on-site intakes are counted apart. A client counts as a show (a client
+  // came to the studio). Shows are only "reliable" when the team marks most kept on-site intakes as
+  // Show or No Show; otherwise shows are a minimum and closing is not computed.
   type Appt = { lead_id: string; calendar_kind: string; status: string; starts_at: string };
+  type StageEvent = { lead_id: string; to_stage: string; happened_at: string };
   const appts = ((appointments ?? []) as Appt[]).filter((a) => a.status !== "invalid");
-  const apptKnown = appts.length > 0;
+  const stageEvents = (stageHistory ?? []) as StageEvent[];
+  const stageKind = (name: string) => {
+    const t = name.toLowerCase();
+    if (/no.?show/.test(t)) return "noshow";
+    if (/^show\b|\bshow\b/.test(t)) return "show";
+    if (/telefon/.test(t) && /(intake|kennismak|gesprek)/.test(t)) return "tel";
+    if (/(intake|proef)/.test(t) && /(locatie|ingepland|gepland)/.test(t)) return "loc";
+    if (/afgemeld|geannuleerd/.test(t)) return "afgemeld";
+    if (/klant/.test(t) && !/(potenti|geen klant)/.test(t)) return "klant";
+    return null;
+  };
+  const apptKnown = appts.length > 0 || stageEvents.length > 0;
   const cohortAppts = appts.filter((a) => cohortIds.has(a.lead_id));
-  const bookedLeads = new Set(cohortAppts.map((a) => a.lead_id));
-  const keptLeads = new Set(cohortAppts.filter((a) => a.status !== "cancelled").map((a) => a.lead_id));
-  const showMarked = appts.some((a) => a.status === "showed" || a.status === "noshow");
-  const apptShows = new Set(cohortAppts.filter((a) => a.status === "showed").map((a) => a.lead_id));
-  const apptNoShows = new Set(cohortAppts.filter((a) => a.status === "noshow" && !apptShows.has(a.lead_id)).map((a) => a.lead_id));
+  const cohortStages = stageEvents.filter((e) => cohortIds.has(e.lead_id)).map((e) => ({ ...e, kind: stageKind(e.to_stage) }));
+  const leadsWith = (kind: string) => new Set(cohortStages.filter((e) => e.kind === kind).map((e) => e.lead_id));
+  const telLeads = new Set([...leadsWith("tel"), ...cohortAppts.filter((a) => /kennismak|telefon/.test(a.calendar_kind)).map((a) => a.lead_id)]);
+  const locLeads = new Set([...leadsWith("loc"), ...cohortAppts.filter((a) => /proef|locatie|intake/.test(a.calendar_kind)).map((a) => a.lead_id)]);
+  const bookedLeads = new Set([...telLeads, ...locLeads, ...cohortAppts.map((a) => a.lead_id)]);
+  const cancelledLeads = new Set([...leadsWith("afgemeld"), ...cohortAppts.filter((a) => a.status === "cancelled").map((a) => a.lead_id)]);
+  const keptLeads = new Set([...bookedLeads].filter((id) => !cancelledLeads.has(id) || cohortAppts.some((a) => a.lead_id === id && a.status !== "cancelled")));
   const wonLeads = new Set(cohort.filter((l) => l.stage === "klant").map((l) => l.id));
+  const markedShows = new Set([...leadsWith("show"), ...cohortAppts.filter((a) => a.status === "showed").map((a) => a.lead_id)]);
+  const showLeads = new Set([...markedShows, ...wonLeads]);
+  const noShowLeads = new Set([...leadsWith("noshow"), ...cohortAppts.filter((a) => a.status === "noshow").map((a) => a.lead_id)].filter((id) => !showLeads.has(id)));
+  const keptOnSite = [...locLeads].filter((id) => keptLeads.has(id));
+  const marked = keptOnSite.filter((id) => showLeads.has(id) || noShowLeads.has(id)).length;
+  const showCoverage = ratio(marked, keptOnSite.length);
+  const showsReliable = showCoverage !== null && showCoverage >= 0.8;
   const appointmentsView = apptKnown && ghl
     ? {
         bookedLeads: bookedLeads.size,
+        telLeads: telLeads.size,
+        locLeads: locLeads.size,
         keptLeads: keptLeads.size,
         cancelledOnly: bookedLeads.size - keptLeads.size,
         appointments: cohortAppts.length,
-        showMarked,
-        shows: showMarked ? apptShows.size : null,
-        noShows: showMarked ? apptNoShows.size : null,
-        // Clients among leads that booked an intake: the closing step we can measure without shows.
+        showMarked: showsReliable,
+        shows: showLeads.size,
+        noShows: noShowLeads.size,
+        markedShows: markedShows.size,
+        unmarkedOnSite: keptOnSite.length - marked,
+        showCoverage,
         intakeToClient: ratio([...wonLeads].filter((id) => bookedLeads.has(id)).length, bookedLeads.size),
         wonWithoutIntake: [...wonLeads].filter((id) => !bookedLeads.has(id)).length,
+        sources: [appts.length ? "agenda" : null, stageEvents.length ? "pipelinegeschiedenis" : null].filter(Boolean).join(" + "),
       }
     : null;
   if (appointmentsView && ghl) {
-    // The figures shown and used for advice come from the calendar, not from the stage flags.
     ghl.intakes = appointmentsView.bookedLeads;
-    if (appointmentsView.shows !== null) {
-      ghl.shows = appointmentsView.shows;
-      ghl.noShows = appointmentsView.noShows ?? 0;
-    }
+    ghl.shows = appointmentsView.shows;
+    ghl.noShows = appointmentsView.noShows;
   }
   if (apptKnown) {
     // Weekly intakes in the trend from the same calendar data.
     for (const w of trend) w.intakes = ghl ? cohort.filter((l) => monday(l.lead_date) === w.week && bookedLeads.has(l.id)).length : null;
   }
   const intakesIncomplete = !apptKnown && snapIntakes !== null && snapIntakes > lifeIntakes * 1.2;
-  const showsUnseparated = Boolean(ghl && !(appointmentsView?.showMarked) && ghl.noShows === 0 && ghl.shows > 0 && ghl.shows === ghl.clients);
+  const showsUnseparated = appointmentsView ? !appointmentsView.showMarked : Boolean(ghl && ghl.noShows === 0 && ghl.shows > 0 && ghl.shows === ghl.clients);
   const quality = {
     intakesIncomplete,
     reportIntakes: snapIntakes,

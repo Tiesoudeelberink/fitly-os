@@ -235,8 +235,8 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
             <Kpi label="Spend" value={eur(d.k.spend)} sub={d.prevKnown ? <Delta value={change(d.k.spend, d.prevK?.spend)} /> : undefined} />
             <Kpi label="Leads (Meta)" value={num(d.summary.meta?.metaLeads)} sub={d.prevKnown ? <Delta value={change(d.summary.meta?.metaLeads, d.prev?.meta?.metaLeads)} /> : undefined} />
             <Kpi label="CPL" value={eur(d.k.cpl, true)} sub={d.prevKnown ? <Delta value={change(d.k.cpl, d.prevK?.cpl)} goodWhenDown /> : undefined} />
-            <Kpi label="Intakes" value={num(g?.intakes)} tone={d.quality.intakesIncomplete ? "warn" : undefined} sub={!g ? "geen GHL" : d.quality.intakesIncomplete ? `onvolledig (rapport: ${d.quality.reportIntakes})` : `${pct(bookingRate(g.intakes, g.leads))} van leads`} />
-            <Kpi label="Shows" value={d.quality.showsUnseparated ? "onbekend" : num(shows)} sub={d.quality.showsUnseparated ? "niet apart geregistreerd" : g && g.noShows === 0 && g.shows > 0 ? "geen no-shows geregistreerd" : undefined} />
+            <Kpi label="Intakes" value={num(g?.intakes)} tone={d.quality.intakesIncomplete ? "warn" : undefined} sub={!g ? "geen GHL" : d.quality.intakesIncomplete ? `onvolledig (rapport: ${d.quality.reportIntakes})` : ap ? `${ap.telLeads} telefonisch · ${ap.locLeads} op locatie` : `${pct(bookingRate(g.intakes, g.leads))} van leads`} />
+            <Kpi label="Shows" value={ap ? (ap.showMarked ? num(ap.shows) : `≥ ${ap.shows}`) : d.quality.showsUnseparated ? "onbekend" : num(shows)} sub={ap ? `${ap.noShows} no-show${ap.showMarked ? "" : ` · ${ap.unmarkedOnSite} intakes niet gemarkeerd`}` : d.quality.showsUnseparated ? "niet apart geregistreerd" : g && g.noShows === 0 && g.shows > 0 ? "geen no-shows geregistreerd" : undefined} />
             <Kpi label="Nieuwe klanten" value={num(g?.clients)} sub={g ? `${g.leads} GHL-leads` : undefined} />
             <Kpi label="Kosten per klant" value={eur(d.k.costPerClient)} />
             <Kpi label="Omzet (dealwaarde)" value={eur(d.revenue)} sub="GHL-dealwaarde" />
@@ -248,9 +248,9 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
             <Kpi label="Gebeld" value={pct(fu?.callRate)} sub={fu ? `${fu.calledLeads} van ${g?.leads ?? 0} leads` : undefined} />
             <Kpi label="1e beltijd" value={fu?.medianFirstCallMinutes != null ? duration(fu.medianFirstCallMinutes) : "onbekend"} sub={fu?.measuredFirstCalls ? `mediaan · ${fu.within5min} binnen 5 min` : undefined} />
             <Kpi label="Booking" value={d.quality.intakesIncomplete ? "onvolledig" : pct(g ? bookingRate(g.intakes, g.leads) : null)} tone={d.quality.intakesIncomplete ? "warn" : undefined} sub={ap ? `${ap.keptLeads} gehouden · ${ap.cancelledOnly} geannuleerd` : undefined} />
-            <Kpi label="Show-up" value={g && g.noShows > 0 ? pct(showRate(g.shows, g.noShows)) : "onbekend"} />
+            <Kpi label="Show-up" value={ap ? (ap.showMarked ? pct(showRate(ap.shows, ap.noShows)) : "onbekend") : g && g.noShows > 0 ? pct(showRate(g.shows, g.noShows)) : "onbekend"} sub={ap && !ap.showMarked ? `${pct(ap.showCoverage)} van de intakes gemarkeerd` : undefined} />
             {d.quality.showsUnseparated && ap ? (
-              <Kpi label="Intake → klant" value={pct(ap.intakeToClient)} sub="closing (klant/show) onbekend: shows niet gemarkeerd" />
+              <Kpi label="Intake → klant" value={pct(ap.intakeToClient)} sub="closing (klant/show) onbekend: te weinig intakes als show/no-show gemarkeerd" />
             ) : (
               <Kpi label="Closing" value={d.quality.showsUnseparated ? "onbekend" : pct(g ? closingRate(g.clients, g.shows) : null)} />
             )}
@@ -260,7 +260,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
             { label: "Gebeld", value: fu?.calledLeads ?? null },
             { label: "Bereikt", value: fu?.reachedLeads ?? null },
             { label: "Intake", value: g?.intakes ?? null },
-            { label: "Show", value: d.quality.showsUnseparated ? null : shows },
+            { label: ap && !ap.showMarked ? "Show (min.)" : "Show", value: ap ? ap.shows : d.quality.showsUnseparated ? null : shows },
             { label: "Klant", value: g?.clients ?? null },
           ]} />
           <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
@@ -268,7 +268,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
             <div className="rounded-lg bg-muted/60 px-2.5 py-2"><p className="font-medium">Automatische opvolging</p><p className="text-muted-foreground">{fu ? `${fu.automatic} automatische belpogingen; sms/WhatsApp-flows nog niet ingelezen` : "onbekend: geen belgegevens"}</p></div>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Leadcohort {d.period.label.toLowerCase()}. Booking = intakes / GHL-leads; show-up = shows / (shows + no-shows); closing = klanten / shows. Gebeld = leads met minstens één belpoging; bereikt = minstens één opgenomen gesprek; 1e beltijd = mediaan tussen binnenkomst lead en eerste belpoging. {fu ? "Bron belgegevens: GHL-gesprekken (eenmalig ingelezen). " : "Belgegevens komen pas binnen als GoHighLevel gekoppeld is. "}{ap ? `Intakes = leads met een geboekte afspraak in de GHL-agenda (ook als die later is geannuleerd).${ap.showMarked ? "" : " Afspraken worden in GHL niet als verschenen/niet verschenen gemarkeerd, dus shows en closing zijn onbekend."}` : ""}{d.quality.intakesIncomplete ? ` Let op: GHL telt ${d.quality.ghlIntakesAllTime} intakes in totaal, het rapport ${d.quality.reportIntakes}.` : ""}
+            Leadcohort {d.period.label.toLowerCase()}. Booking = intakes / GHL-leads; show-up = shows / (shows + no-shows); closing = klanten / shows. Gebeld = leads met minstens één belpoging; bereikt = minstens één opgenomen gesprek; 1e beltijd = mediaan tussen binnenkomst lead en eerste belpoging. {fu ? "Bron belgegevens: GHL-gesprekken (eenmalig ingelezen). " : "Belgegevens komen pas binnen als GoHighLevel gekoppeld is. "}{ap ? `Intakes = leads met een geboekte afspraak of een intakefase in de pipeline (bron: ${ap.sources}), ook als die later is geannuleerd. Show = fase Show of klant geworden; no-show = fase No Show.${ap.showMarked ? "" : " Een deel van de intakes op locatie is nooit als Show of No Show gemarkeerd: shows zijn een minimum, closing wordt niet berekend."}` : ""}{d.quality.intakesIncomplete ? ` Let op: GHL telt ${d.quality.ghlIntakesAllTime} intakes in totaal, het rapport ${d.quality.reportIntakes}.` : ""}
           </p>
         </DCard>
       </div>
