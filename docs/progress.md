@@ -115,4 +115,4 @@ Tests: +2 schema-tests voor de datadekking.
 1. console.anthropic.com → API Keys → Create Key (betaalmethode onder Billing nodig).
 2. Vercel → project fitly-os → Settings → Environment Variables → `ANTHROPIC_API_KEY` (Production) → Save.
 3. Nieuwe deploy nodig: Deployments → ⋯ → Redeploy, of een nieuwe push naar de branch.
-4. Controle: /ai toont het aanvraagformulier in plaats van "niet ingesteld"; Systeemstatus vinkt "Fitly AI actief" aan.
+4. Controle (na de deploy): /ai toont het aanvraagformulier in plaats van "niet ingesteld"; Systeemstatus vinkt "Fitly AI actief" aan.
