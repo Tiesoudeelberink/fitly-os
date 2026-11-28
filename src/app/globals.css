@@ -21,6 +21,9 @@
   --good: #1f9d6b;
   --warn: #d99a00;
   --bad: #d64545;
+  /* AI, charts and experiments in the client dashboard. */
+  --ai: #6d4aff;
+  --ai-soft: #f2eeff;
 }
 
 @theme inline {
@@ -39,6 +42,8 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
+  --color-ai: var(--ai);
+  --color-ai-soft: var(--ai-soft);
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -47,3 +52,4 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+

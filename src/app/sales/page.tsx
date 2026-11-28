@@ -5,6 +5,7 @@ import { requireViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { STAGE_LABEL } from "@/lib/funnel";
 import { parsePeriod, periodQuery, todayAmsterdam } from "@/lib/period";
+import { ratio, showRate } from "@/lib/kpi";
 import { cn, formatCount, formatEuro, formatPct } from "@/lib/utils";
 
 type StageRow = { client_id: string; stage: string; deal: string; leads: number };
@@ -41,7 +42,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
     (t, r) => ({ leads: t.leads + r.leads, intakes: t.intakes + r.intakes, shows: t.shows + r.shows, noShows: t.noShows + r.noShows, clients: t.clients + r.clients, open: t.open + r.open, dealValue: r.dealValue === null ? t.dealValue : (t.dealValue ?? 0) + r.dealValue, withoutValue: t.withoutValue + r.withoutValue }),
     { leads: 0, intakes: 0, shows: 0, noShows: 0, clients: 0, open: 0, dealValue: null as number | null, withoutValue: 0 },
   );
-  const rate = (a: number, b: number) => (b > 0 ? a / b : null);
+  const rate = ratio;
   const pq = periodQuery(period);
 
   return (
@@ -54,7 +55,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <KpiTile label="Leads" value={formatCount(total.leads)} caption={`${formatCount(total.open)} nog open`} />
         <KpiTile label="Lead → intake" value={formatPct(rate(total.intakes, total.leads))} caption={`${total.intakes} intakes`} />
-        <KpiTile label="Show-rate" value={formatPct(rate(total.shows, total.shows + total.noShows))} caption={`${total.shows} shows · ${total.noShows} no-shows`} />
+        <KpiTile label="Show-rate" value={formatPct(showRate(total.shows, total.noShows))} caption={`${total.shows} shows · ${total.noShows} no-shows`} />
         <KpiTile label="Lead → klant" value={formatPct(rate(total.clients, total.leads))} caption={`${total.clients} klanten`} />
         <KpiTile label="Dealwaarde" value={formatEuro(total.dealValue)} caption={total.withoutValue ? `${total.withoutValue} klant(en) zonder dealwaarde` : `gem. ${formatEuro(total.clients && total.dealValue !== null ? total.dealValue / total.clients : null)} per klant`} />
       </div>
@@ -74,7 +75,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
             </thead>
             <tbody>
               {rows.map((r) => {
-                const showRate = rate(r.shows, r.shows + r.noShows);
+                const rowShowRate = showRate(r.shows, r.noShows);
                 return (
                   <tr key={r.c.id} className="border-b border-border last:border-0">
                     <td className="px-5 py-3"><Link href={`/command-center/${r.c.slug}?${pq}`} className="font-medium hover:underline">{r.c.name}</Link></td>
@@ -82,7 +83,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
                     <td className="px-3 py-3 text-right tabular-nums">{formatPct(rate(r.intakes, r.leads))}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{r.shows}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{r.noShows}</td>
-                    <td className={cn("px-3 py-3 text-right tabular-nums", showRate !== null && r.shows + r.noShows >= 5 && showRate < 0.6 && "font-semibold text-bad")}>{formatPct(showRate)}</td>
+                    <td className={cn("px-3 py-3 text-right tabular-nums", rowShowRate !== null && r.shows + r.noShows >= 5 && rowShowRate < 0.6 && "font-semibold text-bad")}>{formatPct(rowShowRate)}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{formatPct(rate(r.clients, r.leads))}</td>
                     <td className="px-3 py-3 text-right font-semibold tabular-nums">{r.clients}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{r.clients ? formatEuro(r.dealValue) : "–"}</td>

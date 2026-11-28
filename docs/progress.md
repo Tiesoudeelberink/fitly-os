@@ -116,3 +116,9 @@ Tests: +2 schema-tests voor de datadekking.
 2. Vercel → project fitly-os → Settings → Environment Variables → `ANTHROPIC_API_KEY` (Production) → Save.
 3. Nieuwe deploy nodig: Deployments → ⋯ → Redeploy, of een nieuwe push naar de branch.
 4. Controle (na de deploy): /ai toont het aanvraagformulier in plaats van "niet ingesteld"; Systeemstatus vinkt "Fitly AI actief" aan.
+
+## Master Client Dashboard – pilot Balans Studio (28-11-2026)
+- **Fase 1** (plan + data-inventaris): Claude-document "Master Client Dashboard – fase 1 plan". Akkoord Ties: bouwen in FITLY OS, geel als merkkleur (groen = goed, paars = AI/grafieken), garantie = exacte dealwaarde, belgegevens "onbekend" tot GHL live.
+- **Fase 2** (bouw): migratie 0023 (contractvoorwaarden, `creative_assets`, `creative_ad_links`, `funnel_versions`, `lead_activities`, `client_plans`, `benchmark_values`, urgentie/evaluatiedatum bij taken, importsleutel in het logboek). Centrale KPI-module `src/lib/kpi.ts` (+ `npm run test:kpi`). Pagina `/dashboard/[slug]` met header, 3 voortgangskaarten, briefing/knelpunt/volgende test/actiepunten, KPI's + trend, sales-funnel, creative-ranking met filters, contentvoorraad, komende 30 dagen en 12 zijpanelen. Alleen managers tijdens de pilot; link vanaf de accountpagina.
+- **Fase 3** (Balans-data, server-side, idempotent getest): 81 video's (2 filmdagen), 8 voorgestelde video↔advertentie-koppelingen (te bevestigen), 3 funnelversies met formuliervragen, 13 optimalisatielog-gebeurtenissen, 60 benchmarkwaarden (mediaan per type), 3 scripts (filmdag 2), contract Traject 1 met garantietermijn.
+- **Ontbreekt (Balans)**: belgegevens, ontvangen omzet en wingdatum, no-shows, betrouwbare intake-fasen in GHL (rapport 55 vs GHL 25), dagbudget, media buyer, 30-dagenstrategie en volgende test (in te vullen door het team), thumbnails van Drive-video's (advertentie-thumbnails worden wel getoond).

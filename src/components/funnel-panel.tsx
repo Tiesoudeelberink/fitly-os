@@ -1,3 +1,4 @@
+import { ratio } from "@/lib/kpi";
 import { KpiTile, Panel } from "@/components/ui";
 import { STAGE_LABEL, type Funnel } from "@/lib/funnel";
 import { formatEuro } from "@/lib/utils";
@@ -5,7 +6,10 @@ import { confirmStageMappingsAction } from "@/app/klanten/actions";
 
 const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const pct = (a: number, b: number) => (b === 0 ? "N/B" : `${Math.round((a / b) * 100)}%`);
+const pct = (a: number, b: number) => {
+  const r = ratio(a, b);
+  return r === null ? "N/B" : `${Math.round(r * 100)}%`;
+};
 
 export function FunnelPanel({ funnel, clientId, isManager }: { funnel: Funnel; clientId: string; isManager: boolean }) {
   if (!funnel) {

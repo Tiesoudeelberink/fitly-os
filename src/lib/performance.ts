@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { CLIENT_SELECT, currentContract, formatDate as fmt, type ClientRow, type Contract } from "@/lib/clients";
+import { cpl as cplOf, costPerClient as costPerClientOf, leadToClient as leadToClientOf } from "@/lib/kpi";
 import { addDays, daysBetween, todayAmsterdam, type Period } from "@/lib/period";
 
 /**
@@ -78,13 +79,13 @@ export function addMetaTotals(a: MetaTotals, b: MetaTotals) {
 export function kpis(meta: MetaTotals | null, ghl: Ghl | null) {
   return {
     spend: meta ? meta.spend : null,
-    cpl: meta && meta.metaLeads > 0 ? meta.spend / meta.metaLeads : null,
+    cpl: meta ? cplOf(meta.spend, meta.metaLeads) : null,
     cpm: meta && meta.impressions > 0 ? (meta.spend / meta.impressions) * 1000 : null,
     ctr: meta && meta.impressions > 0 ? meta.clicks / meta.impressions : null,
     frequency: meta && meta.freqImpressions > 0 ? meta.freqWeighted / meta.freqImpressions : null,
     // Without spend in the period there is no cost per client to report (not €0).
-    costPerClient: meta && ghl && ghl.clients > 0 && meta.spend > 0 ? meta.spend / ghl.clients : null,
-    leadToClient: ghl && ghl.leads > 0 ? ghl.clients / ghl.leads : null,
+    costPerClient: meta && ghl ? costPerClientOf(meta.spend, ghl.clients) : null,
+    leadToClient: ghl ? leadToClientOf(ghl.clients, ghl.leads) : null,
   };
 }
 
