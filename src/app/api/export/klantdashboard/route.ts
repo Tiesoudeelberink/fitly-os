@@ -45,6 +45,11 @@ function periodView(d: ClientDashboard) {
         spend: r2(c.spend), metaLeads: c.metaLeads, cpl: r2(c.cpl), clients: c.clients, costPerClient: r2(c.costPerClient),
         advice: c.advice ? DECISION_LABEL[c.advice.decision] : null, adviceWhy: c.advice?.reasons.join(" ") ?? null,
       })),
+    followUp: d.followUp ? {
+      ...d.followUp,
+      callRate: r2(d.followUp.callRate), pickUpRate: r2(d.followUp.pickUpRate),
+      medianFirstCallMinutes: d.followUp.medianFirstCallMinutes === null ? null : Math.round(d.followUp.medianFirstCallMinutes),
+    } : null,
     bottleneck, briefing,
   };
 }

@@ -32,10 +32,19 @@ export type EngineInput = {
   lastShootDay: string | null;
   unusedAssets: number;
   callDataKnown: boolean;
+  /** Calls in the lead cohort from GHL conversations; null when unknown. */
+  followUp: { callRate: number | null; medianFirstCallMinutes: number | null; calledLeads: number; leads: number } | null;
   /** GHL stage counts known to be incomplete: no funnel conclusions from them. */
   intakesIncomplete: boolean;
   showsUnseparated: boolean;
 };
+
+/** Minutes as words: 45 min, 3,5 uur, 2 dagen. */
+export function duration(min: number): string {
+  if (min < 90) return `${Math.round(min)} min`;
+  if (min < 48 * 60) return `${(min / 60).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} uur`;
+  return `${Math.round(min / 1440)} dagen`;
+}
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const eur = (v: number) => `€${v.toLocaleString("nl-NL", { maximumFractionDigits: v < 100 ? 2 : 0 })}`;
@@ -59,6 +68,13 @@ export function bottleneck(i: EngineInput): Bottleneck {
     if (show !== null && enoughData(g.shows + g.noShows, MIN_BASE.shows) && show < 0.6) {
       return { key: "show", label: "Show-up", detail: `Show-up rate ${pct(show)} (${g.noShows} no-shows).`, tone: "warn" };
     }
+  }
+  const f = i.followUp;
+  if (f && enoughData(f.leads, MIN_BASE.leads) && f.callRate !== null && f.callRate < 0.6) {
+    return { key: "opvolging", label: "Opvolging", detail: `${pct(f.callRate)} van de leads is gebeld (${f.calledLeads} van ${f.leads}); opvolging via WhatsApp/sms telt hier nog niet mee.`, tone: "bad" };
+  }
+  if (f && enoughData(f.leads, MIN_BASE.leads) && f.medianFirstCallMinutes !== null && f.medianFirstCallMinutes > 60) {
+    return { key: "opvolging", label: "Opvolgsnelheid", detail: `Eerste belpoging na mediaan ${duration(f.medianFirstCallMinutes)}; WhatsApp/sms telt nog niet mee.`, tone: "warn" };
   }
   const up = change(i.cpl, i.accountCpl);
   if (i.cpl !== null && up !== null && up > 0.3 && enoughData(i.metaLeads, MIN_BASE.leads)) {

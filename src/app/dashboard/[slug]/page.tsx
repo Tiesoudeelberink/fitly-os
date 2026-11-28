@@ -5,6 +5,7 @@ import { requireViewer } from "@/lib/auth";
 import { getClientDashboard, type ClientDashboard } from "@/lib/client-dashboard";
 import { DASH_PERIODS, dashPeriodQuery, type DashPeriodKey } from "@/lib/dashboard-period";
 import { dashboardDecision } from "@/lib/dashboard-view";
+import { duration } from "@/lib/decision-engine";
 import { STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "@/lib/clients";
 import { DECISION_LABEL } from "@/lib/advice";
 import { bookingRate, change, closingRate, showRate } from "@/lib/kpi";
@@ -70,6 +71,7 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
   };
 
   const { bottleneck: b, briefing: items, ghl: g } = dashboardDecision(d);
+  const fu = d.followUp;
 
   const gq = d.guarantee;
   const gTone = gq.recovery ? "bad" : gq.progress !== null && gq.progress >= 1 ? "good" : "warn";
@@ -242,26 +244,26 @@ export default async function ClientDashboardPage({ params, searchParams }: Page
         </DCard>
         <DCard title="Sales & opvolging" icon={icons.TrendingUp} className="lg:col-span-5">
           <div className="mb-3 grid grid-cols-3 gap-1.5 xl:grid-cols-5">
-            <Kpi label="Gebeld" value={d.callDataKnown ? "–" : "onbekend"} />
-            <Kpi label="1e beltijd" value={d.callDataKnown ? "–" : "onbekend"} />
+            <Kpi label="Gebeld" value={pct(fu?.callRate)} sub={fu ? `${fu.calledLeads} van ${g?.leads ?? 0} leads` : undefined} />
+            <Kpi label="1e beltijd" value={fu?.medianFirstCallMinutes != null ? duration(fu.medianFirstCallMinutes) : "onbekend"} sub={fu?.measuredFirstCalls ? `mediaan · ${fu.within5min} binnen 5 min` : undefined} />
             <Kpi label="Booking" value={d.quality.intakesIncomplete ? "onvolledig" : pct(g ? bookingRate(g.intakes, g.leads) : null)} tone={d.quality.intakesIncomplete ? "warn" : undefined} />
             <Kpi label="Show-up" value={g && g.noShows > 0 ? pct(showRate(g.shows, g.noShows)) : "onbekend"} />
             <Kpi label="Closing" value={d.quality.showsUnseparated ? "onbekend" : pct(g ? closingRate(g.clients, g.shows) : null)} />
           </div>
           <FunnelSteps steps={[
             { label: "GHL-leads", value: g?.leads ?? null },
-            { label: "Gebeld", value: null },
-            { label: "Bereikt", value: null },
+            { label: "Gebeld", value: fu?.calledLeads ?? null },
+            { label: "Bereikt", value: fu?.reachedLeads ?? null },
             { label: "Intake", value: g?.intakes ?? null },
             { label: "Show", value: d.quality.showsUnseparated ? null : shows },
             { label: "Klant", value: g?.clients ?? null },
           ]} />
           <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-lg bg-muted/60 px-2.5 py-2"><p className="font-medium">Persoonlijke opvolging</p><p className="text-muted-foreground">{d.callDataKnown ? "zie leadactiviteiten" : "onbekend: geen belgegevens"}</p></div>
-            <div className="rounded-lg bg-muted/60 px-2.5 py-2"><p className="font-medium">Automatische opvolging</p><p className="text-muted-foreground">{d.callDataKnown ? "zie leadactiviteiten" : "onbekend: geen belgegevens"}</p></div>
+            <div className="rounded-lg bg-muted/60 px-2.5 py-2"><p className="font-medium">Persoonlijke opvolging</p><p className="text-muted-foreground">{fu ? `${fu.personal} belpogingen · opnamepercentage ${pct(fu.pickUpRate)}` : "onbekend: geen belgegevens"}</p></div>
+            <div className="rounded-lg bg-muted/60 px-2.5 py-2"><p className="font-medium">Automatische opvolging</p><p className="text-muted-foreground">{fu ? `${fu.automatic} automatische belpogingen; sms/WhatsApp-flows nog niet ingelezen` : "onbekend: geen belgegevens"}</p></div>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Leadcohort {d.period.label.toLowerCase()}. Booking = intakes / GHL-leads; show-up = shows / (shows + no-shows); closing = klanten / shows. Belgegevens komen pas binnen als GoHighLevel live gekoppeld is.{d.quality.intakesIncomplete ? ` Let op: GHL telt ${d.quality.ghlIntakesAllTime} intakes in totaal, het rapport ${d.quality.reportIntakes}.` : ""}
+            Leadcohort {d.period.label.toLowerCase()}. Booking = intakes / GHL-leads; show-up = shows / (shows + no-shows); closing = klanten / shows. Gebeld = leads met minstens één belpoging; bereikt = minstens één opgenomen gesprek; 1e beltijd = mediaan tussen binnenkomst lead en eerste belpoging. {fu ? "Bron belgegevens: GHL-gesprekken (eenmalig ingelezen)." : "Belgegevens komen pas binnen als GoHighLevel gekoppeld is."}{d.quality.intakesIncomplete ? ` Let op: GHL telt ${d.quality.ghlIntakesAllTime} intakes in totaal, het rapport ${d.quality.reportIntakes}.` : ""}
           </p>
         </DCard>
       </div>

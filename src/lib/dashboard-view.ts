@@ -32,6 +32,7 @@ export function dashboardDecision(d: ClientDashboard) {
     lastShootDay: (d.shootDays[0] as { shoot_date: string } | undefined)?.shoot_date ?? null,
     unusedAssets: d.unusedAssets.length,
     callDataKnown: d.callDataKnown,
+    followUp: d.followUp ? { callRate: d.followUp.callRate, medianFirstCallMinutes: d.followUp.medianFirstCallMinutes, calledLeads: d.followUp.calledLeads, leads: g?.leads ?? 0 } : null,
     intakesIncomplete: d.quality.intakesIncomplete,
     showsUnseparated: d.quality.showsUnseparated,
   };

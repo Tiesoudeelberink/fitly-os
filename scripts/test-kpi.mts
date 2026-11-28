@@ -19,3 +19,18 @@ assert.equal(guaranteeProgress(15732, 7000)?.toFixed(3), "2.247");
 assert.equal(change(110, 100)?.toFixed(2), "0.10");
 assert.equal(change(5, 0), null);
 console.log("kpi: alle tests geslaagd");
+
+// Bottleneck from call data: few leads called is a follow-up problem, whatever the booking rate says.
+const { bottleneck, duration } = await import("../src/lib/decision-engine.ts");
+const base = {
+  today: "2026-11-28", periodEnd: "2026-11-27", historical: true, spend: 1434, metaLeads: 133, cpl: 10.78, prevCpl: null, prevKnown: false,
+  accountCpl: 11.15, ghl: { leads: 131, intakes: 25, shows: 21, noShows: 0, clients: 21 }, bench: { bookingRate: 0.41, cpl: 13.65, costPerClient: 125 },
+  costPerClient: 68, guarantee: { target: 7000, revenue: 15732, recovery: false, end: "2026-11-20", daysLeft: 0 }, tiredAds: 0, pausedWinner: null,
+  lastShootDay: "2026-09-29", unusedAssets: 75, callDataKnown: true, intakesIncomplete: true, showsUnseparated: true,
+};
+assert.equal(bottleneck({ ...base, followUp: { callRate: 0.43, medianFirstCallMinutes: 2137, calledLeads: 56, leads: 131 } }).key, "opvolging");
+assert.equal(bottleneck({ ...base, followUp: null }).key, "geen", "without call data and with incomplete stages: no follow-up verdict");
+assert.equal(duration(45), "45 min");
+assert.equal(duration(2137), "35,6 uur");
+assert.equal(duration(5000), "3 dagen");
+console.log("beslisregels opvolging: geslaagd");

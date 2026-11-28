@@ -70,6 +70,7 @@ export type Forecast = {
 type LeadRow = {
   lead_date: string; client_date: string | null; stage: string | null; reached_intake: boolean | null;
   reached_show: boolean | null; deal_value: number | null; meta_ad_id: string | null;
+  id: string; ghl_created_at: string | null;
 };
 
 function monday(date: string): string {
@@ -83,7 +84,7 @@ async function allLeads(clientId: string): Promise<LeadRow[]> {
   for (let from = 0; from < 20_000; from += 1000) {
     const { data, error } = await supabase
       .from("leads")
-      .select("lead_date, client_date, stage, reached_intake, reached_show, deal_value, meta_ad_id")
+      .select("id, lead_date, client_date, stage, reached_intake, reached_show, deal_value, meta_ad_id, ghl_created_at")
       .eq("client_id", clientId)
       .order("lead_date")
       .range(from, from + 999);
@@ -120,7 +121,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     { data: ads }, { data: campaigns }, { data: daily }, { data: snapshots }, { data: results },
     { data: assets }, { data: links }, { data: shootDays }, { data: content }, { data: tasks }, { data: log },
     { data: plans }, { data: funnelVersions }, { data: benchmarks }, { data: breakdowns }, { data: updates },
-    { count: activityCount },
+    { data: activities },
   ] = await Promise.all([
     getCommandCenter({ ...period, key: "eigen" }, client.id),
     prevWin ? getCommandCenter({ key: "eigen", label: "", ...prevWin }, client.id) : Promise.resolve([] as ClientSummary[]),
@@ -145,7 +146,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     supabase.from("benchmark_values").select("segment, period, metric, median, sample_size, source, imported_at"),
     supabase.rpc("breakdown_summary", { p_client: client.id, p_type: null }),
     supabase.from("client_updates").select("id, kind, period_start, period_end, status, body").eq("client_id", client.id).order("period_start", { ascending: false }).limit(6),
-    supabase.from("lead_activities").select("id", { count: "exact", head: true }).eq("client_id", client.id),
+    supabase.from("lead_activities").select("lead_id, kind, mode, happened_at, reached").eq("client_id", client.id).order("happened_at").limit(5000),
   ]);
 
   const s = summary;
@@ -157,6 +158,40 @@ export async function getClientDashboard(slug: string, params: Record<string, st
   // Revenue in the period (lead cohort): deal value of won clients. Unknown without GHL.
   const inPeriod = (d: string | null) => d !== null && (period.since === null || d >= period.since) && d <= period.until;
   const cohort = leads.filter((l) => inPeriod(l.lead_date));
+
+  // Follow-up from GHL conversations: calls per lead in the cohort. Without any stored activity the
+  // figures are unknown, never 0%.
+  type Activity = { lead_id: string; kind: string; mode: string; happened_at: string; reached: boolean | null };
+  const acts = (activities ?? []) as Activity[];
+  const callDataKnown = acts.length > 0;
+  const cohortIds = new Set(cohort.map((l) => l.id));
+  const calls = acts.filter((a) => a.kind === "belpoging" && cohortIds.has(a.lead_id));
+  const calledLeads = new Set(calls.map((a) => a.lead_id));
+  const reachedLeads = new Set(calls.filter((a) => a.reached).map((a) => a.lead_id));
+  const firstCallMinutes = cohort
+    .filter((l) => l.ghl_created_at && calledLeads.has(l.id))
+    .map((l) => {
+      const first = calls.find((a) => a.lead_id === l.id)!;
+      return (Date.parse(first.happened_at) - Date.parse(l.ghl_created_at!)) / 60_000;
+    })
+    .filter((m) => m >= 0)
+    .sort((a, b) => a - b);
+  const median = (xs: number[]) => (xs.length === 0 ? null : xs.length % 2 ? xs[(xs.length - 1) / 2] : (xs[xs.length / 2 - 1] + xs[xs.length / 2]) / 2);
+  const followUp = callDataKnown && ghl
+    ? {
+        calls: calls.length,
+        reachedCalls: calls.filter((a) => a.reached).length,
+        calledLeads: calledLeads.size,
+        reachedLeads: reachedLeads.size,
+        callRate: ratio(calledLeads.size, cohort.length),
+        pickUpRate: ratio(calls.filter((a) => a.reached).length, calls.length),
+        medianFirstCallMinutes: median(firstCallMinutes),
+        within5min: firstCallMinutes.filter((m) => m <= 5).length,
+        measuredFirstCalls: firstCallMinutes.length,
+        personal: calls.filter((a) => a.mode === "persoonlijk").length,
+        automatic: calls.filter((a) => a.mode === "automatisch").length,
+      }
+    : null;
   const revenue = ghl ? cohort.filter((l) => l.stage === "klant").reduce((t, l) => t + n(l.deal_value), 0) : null;
 
   // Weekly trend from daily Meta figures and the GHL lead cohort.
@@ -320,7 +355,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     funnelVersions: funnelVersions ?? [], benchmarks: benchmarks ?? [], breakdowns: breakdowns ?? [], updates: updates ?? [],
     prevKnown: Boolean(prevWin && metaSync?.range_start && metaSync.range_start <= prevWin.since),
     quality,
-    snapshots: snaps, callDataKnown: n(activityCount) > 0,
+    snapshots: snaps, callDataKnown, followUp,
     mediaBuyer: assignee ? assignee.full_name ?? assignee.email : null,
     lastOptimisation, week, account,
     ghlTotals: ghl ?? emptyGhl(), ghlKnown: Boolean(ghl),

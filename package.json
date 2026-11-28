@@ -11,7 +11,7 @@
     "test:archive": "node --experimental-strip-types --no-warnings scripts/test-archive.mts",
     "test": "npm run -s test:schema && npm run -s test:archive && npm run -s test:advice && npm run -s test:kpi",
     "test:advice": "node --experimental-strip-types --no-warnings scripts/test-advice.mts",
-    "test:kpi": "node --experimental-strip-types --no-warnings scripts/test-kpi.mts"
+    "test:kpi": "node --experimental-strip-types --no-warnings --import ./scripts/alias-register.mjs scripts/test-kpi.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
