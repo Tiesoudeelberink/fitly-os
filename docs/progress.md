@@ -205,3 +205,39 @@ Tests: +2 schema-tests voor de datadekking.
   - zijpanelen Spend, Leads, CPL, Kosten per klant en Omzet (fase 5);
   - QA (fase 6);
   - live (fase 7).
+
+## Weekly Intelligence – fase 1: fundament en interface (28-11-2026, pilot Balans)
+- **Audit (hergebruikt):**
+  - `client_updates` voor het archief, aangevuld met nummer, bron en gerapporteerde cijfers (migratie 0028);
+  - het logboek (`activity_log` / Softr-Logboek) voor wijzigingen en notities;
+  - Softr-Taken voor het weekplan;
+  - Softr-Klantupdates voor concepten;
+  - de beslisregels voor de huidige analyse.
+  - Geen nieuwe tabellen voor wat al bestond.
+- **Weeknummering (oorzaak verschil vastgesteld):**
+  - Weekupdate #N gaat over rapportageweek N en plant week N+1.
+  - Week 1 = 21-08 t/m 30-08; daarna ma–zo.
+  - Het klantdashboard telt "week" in blokken van 7 dagen vanaf vr 21-08, dus de planweek 30-11 t/m 6-12 = update #14 = dashboardweek 15.
+  - De bestaande telling is niet overschreven; beide worden getoond.
+- **Import:** 13 historische weekupdates van Balans, letterlijk uit het Google Doc, met status verstuurd en verzenddatum onbekend.
+  - Elke update is aan een rapportageweek gekoppeld via de spend/leads uit Meta.
+  - #2, #3, #7–#11 en #13 komen exact overeen.
+  - #4, #6 en #12 wijken enkele euro's af.
+  - #5 meldt 4 leads, de huidige Meta-data heeft er 2.
+- **Export:** `weekly.weeks` per rapportageweek met:
+  - Meta-cijfers;
+  - activiteit: nieuwe leads, geboekte tel./locatie-intakes, gemarkeerde shows, gewonnen klanten (en hoeveel daarvan uit eerdere weken), dealwaarde;
+  - cohort: wat de leads van die week tot nu toe opleverden;
+  - archief-update en logboekwijzigingen.
+  - Logica in `src/lib/weekly.ts`, getest.
+- **Softr:**
+  - `/weekly` Weekly Command Center: tellers, filters, tabel per klant, sortering op urgentie uit de beslisregels.
+  - `/weekly/$slug` werkplek met weekkiezer en tabbladen Overzicht, Weekplan, Weekupdate, Historie en Notities. Notities hebben het nieuwe veld Notitietype: feit, observatie of hypothese.
+  - In het klantdashboard is de knop "Genereer weekupdate" vervangen door "Weekupdates & weekplan".
+- **Bevinding week 13:** de 3 klanten die die week klant werden, kwamen allemaal uit leads van eerdere weken; de update meldde er 2.
+- **Volgt:**
+  - fase 2: AI-weekanalyse per rapportageweek, Creatives-tab;
+  - fase 3: AI-weekplan met goedkeuren;
+  - fase 4: generator in Fitly-stijl met statussen en versies;
+  - fase 5: beslishistorie en evaluaties;
+  - fase 6: maandagautomatisering.

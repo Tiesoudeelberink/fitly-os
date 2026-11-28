@@ -7,6 +7,7 @@ import { adviseAd, type Advice } from "@/lib/advice";
 import { costPerClient, cpl, guaranteeProgress, ratio } from "@/lib/kpi";
 import { parseDashPeriod, previousWindow, type DashPeriod } from "@/lib/dashboard-period";
 import { computeJourneys, journeyInsights, stageKind, type JCalendar } from "@/lib/intake-journeys";
+import { weeklySeries } from "@/lib/weekly";
 
 /**
  * Everything the Master Client Dashboard shows for one client, read from stored data only. Nothing in
@@ -161,7 +162,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     supabase.from("funnel_versions").select("id, name, start_date, end_date, questions, notes, source").eq("client_id", client.id).order("start_date", { ascending: false, nullsFirst: false }),
     supabase.from("benchmark_values").select("segment, period, metric, median, sample_size, source, imported_at"),
     supabase.rpc("breakdown_summary", { p_client: client.id, p_type: null }),
-    supabase.from("client_updates").select("id, kind, period_start, period_end, status, body").eq("client_id", client.id).order("period_start", { ascending: false }).limit(6),
+    supabase.from("client_updates").select("id, kind, period_start, period_end, status, body, update_number, source, reported_spend, reported_leads, sent_at").eq("client_id", client.id).order("period_start", { ascending: false }).limit(120),
     supabase.from("lead_activities").select("lead_id, kind, mode, happened_at, reached").eq("client_id", client.id).order("happened_at").limit(5000),
     supabase.from("lead_appointments").select("lead_id, calendar_kind, status, starts_at, booked_at").eq("client_id", client.id).order("starts_at").limit(5000),
     supabase.from("lead_stage_events").select("lead_id, to_stage, happened_at").eq("client_id", client.id).order("happened_at").limit(10000),
@@ -312,6 +313,11 @@ export async function getClientDashboard(slug: string, params: Record<string, st
   const journeys = ghl ? computeJourneys({ ...journeyArgs, leads: cohort }) : null;
   const journeyNotes = journeys ? journeyInsights(journeys) : null;
   const prevJourneys = ghl && prevWin ? computeJourneys({ ...journeyArgs, leads: leads.filter((l) => l.lead_date >= prevWin.since && l.lead_date <= prevWin.until) }) : null;
+
+  // Reporting weeks of the collaboration (only on the open "Totaal" window, which has every day).
+  const weeks = period.since === null && gStart && dataEnd
+    ? weeklySeries({ start: gStart, end: dataEnd, daily: (daily ?? []) as { date: string; spend: number; meta_leads: number }[], leads, appts, stages: stageEvents, calendars })
+    : null;
 
   // Booked leads over all leads (not only the cohort), for the previous period and the series.
   const bookedAll = new Set([
@@ -477,7 +483,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
 
   return {
     today, client, contract, terms, period, prevWin, historical, dataEnd, metaSync, ghlSync, summary: s, prev,
-    k, prevK, revenue, prevGhl, journeys, journeyNotes, prevJourneys, calendars, trend, trendPrev, trendMonth, trendMonthPrev, revenueWeeks, guarantee, forecast, creatives, unusedAssets,
+    k, prevK, revenue, prevGhl, weeks, journeys, journeyNotes, prevJourneys, calendars, trend, trendPrev, trendMonth, trendMonthPrev, revenueWeeks, guarantee, forecast, creatives, unusedAssets,
     assets: assetList, links: linkList, ads: adList, campaigns: campaigns ?? [], structure: [...structure.values()],
     activeAds: activeAds.length, activeCampaigns: activeCampaigns.size,
     shootDays: shootDays ?? [], content: content ?? [], tasks: tasks ?? [], log: log ?? [], plans: plans ?? [],

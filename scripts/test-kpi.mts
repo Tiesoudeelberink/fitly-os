@@ -88,3 +88,28 @@ console.log("decision center ok");
   assert.equal(j.clients?.dealValue, 1400);
 }
 console.log("intake journeys ok");
+
+// Weekly Intelligence: week 1 runs to the first Sunday at least 7 days after the start, then Mon–Sun.
+{
+  const { reportWeeks, weeklySeries } = await import("../src/lib/weekly.ts");
+  const w = reportWeeks("2026-08-21", "2026-11-27");
+  assert.deepEqual(w[0], { n: 1, since: "2026-08-21", until: "2026-08-30" });
+  assert.deepEqual(w[12], { n: 13, since: "2026-11-16", until: "2026-11-22" }, "update #13 reported 16–22 Nov");
+  assert.equal(w[13].since, "2026-11-23");
+  const s = weeklySeries({
+    start: "2026-08-21", end: "2026-09-06",
+    daily: [{ date: "2026-08-31", spend: 10, meta_leads: 2 }],
+    leads: [
+      { id: "a", lead_date: "2026-08-25", stage: "klant", client_date: "2026-09-02", deal_value: 500, meta_ad_id: null },
+      { id: "b", lead_date: "2026-09-01", stage: "open", client_date: null, deal_value: null, meta_ad_id: null },
+    ],
+    appts: [], stages: [], calendars: [],
+  });
+  assert.equal(s[0].spend, null, "no Meta days in week 1 here: unknown, not 0");
+  assert.equal(s[1].spend, 10);
+  assert.equal(s[1].activity.won, 1);
+  assert.equal(s[1].activity.wonFromEarlierWeeks, 1, "won this week, lead from an earlier week");
+  assert.equal(s[1].cohort.clients, 0);
+  assert.equal(s[0].cohort.clients, 1);
+}
+console.log("weekly ok");

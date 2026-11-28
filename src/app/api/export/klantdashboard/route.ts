@@ -88,6 +88,32 @@ function journeyView(d: ClientDashboard) {
   };
 }
 
+/**
+ * Weekly Intelligence: every reporting week of the collaboration with its figures, the week update that
+ * was sent for it (archive, verbatim) and the logged changes in that week. Needs the "Totaal" dashboard.
+ */
+function weeklyView(d: ClientDashboard) {
+  if (!d.weeks) return null;
+  type U = { kind: string; period_start: string; period_end: string; status: string; body: string; update_number: number | null; source: string; reported_spend: number | null; reported_leads: number | null; sent_at: string | null };
+  const updates = (d.updates as U[]).filter((u) => u.kind === "week");
+  const log = d.log as { kind: string; title: string; details: string | null; happened_on: string }[];
+  return {
+    numbering: "Week N = rapportageweek van weekupdate #N (week 1 loopt van de start tot de eerste zondag ná 7 dagen, daarna ma–zo). De update van week N plant week N + 1. Het klantdashboard telt 'week' in blokken van 7 dagen vanaf de startdatum.",
+    weeks: d.weeks.map((w) => {
+      const u = updates.find((x) => x.update_number === w.n) ?? updates.find((x) => x.period_start === w.since);
+      return {
+        ...w, spend: r2(w.spend), cpl: r2(w.cpl),
+        activity: { ...w.activity, dealValue: r2(w.activity.dealValue) },
+        update: u ? {
+          number: u.update_number, status: u.status, source: u.source, body: u.body, sentAt: u.sent_at,
+          reportedSpend: u.reported_spend === null ? null : Number(u.reported_spend), reportedLeads: u.reported_leads,
+        } : null,
+        changes: log.filter((l) => l.happened_on >= w.since && l.happened_on <= w.until).map((l) => ({ kind: l.kind, title: l.title, date: l.happened_on })),
+      };
+    }),
+  };
+}
+
 const tested = (c: ClientDashboard["creatives"][number]) => c.spend >= MIN_BASE.spend || c.metaLeads >= 8;
 
 function periodView(d: ClientDashboard) {
@@ -234,6 +260,7 @@ function common(d: ClientDashboard, whole: ClientDashboard) {
       .sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0))
       .filter((r, i, all) => all.slice(0, i).filter((x) => x.dimension === r.dimension).length < 10),
     updates: (d.updates as { kind: string; period_start: string; period_end: string; status: string; body: string }[]).slice(0, 4),
+    weekly: weeklyView(whole),
   };
 }
 
