@@ -6,6 +6,7 @@ import { emptyGhl, getAdStats, getCommandCenter, getFunnelRows, getLatestSyncs, 
 import { adviseAd, type Advice } from "@/lib/advice";
 import { costPerClient, cpl, guaranteeProgress, ratio } from "@/lib/kpi";
 import { parseDashPeriod, previousWindow, type DashPeriod } from "@/lib/dashboard-period";
+import { computeJourneys, journeyInsights, stageKind, type JCalendar } from "@/lib/intake-journeys";
 
 /**
  * Everything the Master Client Dashboard shows for one client, read from stored data only. Nothing in
@@ -136,6 +137,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     { data: activities },
     { data: appointments },
     { data: stageHistory },
+    { data: calendarMap },
   ] = await Promise.all([
     getCommandCenter({ ...period, key: "eigen" }, client.id),
     prevWin ? getCommandCenter({ key: "eigen", label: "", ...prevWin }, client.id) : Promise.resolve([] as ClientSummary[]),
@@ -161,8 +163,9 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     supabase.rpc("breakdown_summary", { p_client: client.id, p_type: null }),
     supabase.from("client_updates").select("id, kind, period_start, period_end, status, body").eq("client_id", client.id).order("period_start", { ascending: false }).limit(6),
     supabase.from("lead_activities").select("lead_id, kind, mode, happened_at, reached").eq("client_id", client.id).order("happened_at").limit(5000),
-    supabase.from("lead_appointments").select("lead_id, calendar_kind, status, starts_at").eq("client_id", client.id).order("starts_at").limit(5000),
+    supabase.from("lead_appointments").select("lead_id, calendar_kind, status, starts_at, booked_at").eq("client_id", client.id).order("starts_at").limit(5000),
     supabase.from("lead_stage_events").select("lead_id, to_stage, happened_at").eq("client_id", client.id).order("happened_at").limit(10000),
+    supabase.from("client_calendars").select("calendar_kind, name, intake_type, route, verified").eq("client_id", client.id),
   ]);
 
   const s = summary;
@@ -256,20 +259,11 @@ export async function getClientDashboard(slug: string, params: Record<string, st
   // later). Telephone and on-site intakes are counted apart. A client counts as a show (a client
   // came to the studio). Shows are only "reliable" when the team marks most kept on-site intakes as
   // Show or No Show; otherwise shows are a minimum and closing is not computed.
-  type Appt = { lead_id: string; calendar_kind: string; status: string; starts_at: string };
+  type Appt = { lead_id: string; calendar_kind: string; status: string; starts_at: string; booked_at: string | null };
   type StageEvent = { lead_id: string; to_stage: string; happened_at: string };
   const appts = ((appointments ?? []) as Appt[]).filter((a) => a.status !== "invalid");
   const stageEvents = (stageHistory ?? []) as StageEvent[];
-  const stageKind = (name: string) => {
-    const t = name.toLowerCase();
-    if (/no.?show/.test(t)) return "noshow";
-    if (/^show\b|\bshow\b/.test(t)) return "show";
-    if (/telefon/.test(t) && /(intake|kennismak|gesprek)/.test(t)) return "tel";
-    if (/(intake|proef)/.test(t) && /(locatie|ingepland|gepland)/.test(t)) return "loc";
-    if (/afgemeld|geannuleerd/.test(t)) return "afgemeld";
-    if (/klant/.test(t) && !/(potenti|geen klant)/.test(t)) return "klant";
-    return null;
-  };
+
   const apptKnown = appts.length > 0 || stageEvents.length > 0;
   const cohortAppts = appts.filter((a) => cohortIds.has(a.lead_id));
   const cohortStages = stageEvents.filter((e) => cohortIds.has(e.lead_id)).map((e) => ({ ...e, kind: stageKind(e.to_stage) }));
@@ -311,6 +305,14 @@ export async function getClientDashboard(slug: string, params: Record<string, st
     ghl.shows = appointmentsView.shows;
     ghl.noShows = appointmentsView.noShows;
   }
+  // Intake journeys (telephone, location, won clients) per unique lead, for the period and the window before.
+  const calendars = (calendarMap ?? []) as JCalendar[];
+  const journeyEnd = dataEnd ?? today;
+  const journeyArgs = { appts, stages: stageEvents, calls: acts, calendars, dataEnd: journeyEnd };
+  const journeys = ghl ? computeJourneys({ ...journeyArgs, leads: cohort }) : null;
+  const journeyNotes = journeys ? journeyInsights(journeys) : null;
+  const prevJourneys = ghl && prevWin ? computeJourneys({ ...journeyArgs, leads: leads.filter((l) => l.lead_date >= prevWin.since && l.lead_date <= prevWin.until) }) : null;
+
   // Booked leads over all leads (not only the cohort), for the previous period and the series.
   const bookedAll = new Set([
     ...stageEvents.filter((e) => ["tel", "loc"].includes(stageKind(e.to_stage) ?? "")).map((e) => e.lead_id),
@@ -475,7 +477,7 @@ export async function getClientDashboard(slug: string, params: Record<string, st
 
   return {
     today, client, contract, terms, period, prevWin, historical, dataEnd, metaSync, ghlSync, summary: s, prev,
-    k, prevK, revenue, prevGhl, trend, trendPrev, trendMonth, trendMonthPrev, revenueWeeks, guarantee, forecast, creatives, unusedAssets,
+    k, prevK, revenue, prevGhl, journeys, journeyNotes, prevJourneys, calendars, trend, trendPrev, trendMonth, trendMonthPrev, revenueWeeks, guarantee, forecast, creatives, unusedAssets,
     assets: assetList, links: linkList, ads: adList, campaigns: campaigns ?? [], structure: [...structure.values()],
     activeAds: activeAds.length, activeCampaigns: activeCampaigns.size,
     shootDays: shootDays ?? [], content: content ?? [], tasks: tasks ?? [], log: log ?? [], plans: plans ?? [],

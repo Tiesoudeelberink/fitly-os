@@ -52,3 +52,39 @@ console.log("beslisregels opvolging: geslaagd");
   assert.ok(moved.standing && !moved.standing.kept);
 }
 console.log("decision center ok");
+
+// Intake journeys: per unique lead, unknown stays unknown, routes from the calendar mapping.
+{
+  const { computeJourneys } = await import("../src/lib/intake-journeys.ts");
+  const leads = [
+    { id: "a", lead_date: "2026-09-01", stage: "klant", client_date: "2026-09-10", deal_value: 800, meta_ad_id: "m1" },
+    { id: "b", lead_date: "2026-09-02", stage: "open", client_date: null, deal_value: null, meta_ad_id: "m1" },
+    { id: "c", lead_date: "2026-09-03", stage: "klant", client_date: "2026-09-12", deal_value: 600, meta_ad_id: null },
+    { id: "d", lead_date: "2026-09-04", stage: "open", client_date: null, deal_value: null, meta_ad_id: null },
+  ];
+  const appts = [
+    { lead_id: "a", calendar_kind: "kennismaking", status: "confirmed", starts_at: "2026-09-02T10:00:00Z", booked_at: "2026-09-01T10:00:00Z" },
+    { lead_id: "a", calendar_kind: "proef_opvolging", status: "confirmed", starts_at: "2026-09-05T10:00:00Z", booked_at: "2026-09-02T11:00:00Z" },
+    { lead_id: "b", calendar_kind: "proefsessie", status: "cancelled", starts_at: "2026-09-06T10:00:00Z", booked_at: "2026-09-02T12:00:00Z" },
+    { lead_id: "b", calendar_kind: "proefsessie", status: "confirmed", starts_at: "2026-09-08T10:00:00Z", booked_at: "2026-09-06T12:00:00Z" },
+    { lead_id: "d", calendar_kind: "proefsessie", status: "confirmed", starts_at: "2026-12-08T10:00:00Z", booked_at: "2026-09-06T12:00:00Z" },
+  ];
+  const stages = [{ lead_id: "b", to_stage: "No Show", happened_at: "2026-09-08T12:00:00Z" }];
+  const calendars = [
+    { calendar_kind: "kennismaking", name: "Tel", intake_type: "telefonisch", route: "onbekend", verified: false },
+    { calendar_kind: "proef_opvolging", name: "Opvolg", intake_type: "locatie", route: "opvolglink", verified: false },
+    { calendar_kind: "proefsessie", name: "Regulier", intake_type: "locatie", route: "onbekend", verified: false },
+  ];
+  const j = computeJourneys({ leads, appts, stages, calls: [], calendars, dataEnd: "2026-11-27" });
+  assert.equal(j.phone?.booked, 1);
+  assert.equal(j.phone?.performed, null, "no appointment status: performed is unknown, not 0");
+  assert.equal(j.phone?.locationBooked, 1);
+  assert.equal(j.location?.booked, 3, "b counted once despite a cancelled and a new appointment");
+  assert.equal(j.location?.future, 1);
+  assert.equal(j.location?.noShows, 1);
+  assert.equal(j.location?.routes.find((r) => r.route === "opvolglink")?.won, 1);
+  assert.equal(j.clients?.won, 2);
+  assert.equal(j.clients?.journeys.zonder_locatie, 1, "c won without a location intake");
+  assert.equal(j.clients?.dealValue, 1400);
+}
+console.log("intake journeys ok");

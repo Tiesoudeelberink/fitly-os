@@ -40,6 +40,54 @@ function cohortFunnel(d: ClientDashboard, g: ReturnType<typeof dashboardDecision
   ];
 }
 
+/**
+ * The three intake drawers: telephone intakes, location intakes and won clients, per unique lead in the
+ * period's cohort. Won clients get an anonymous code (KL-001), never a name; creative and campaign come
+ * from the lead's Meta ad ID.
+ */
+function journeyView(d: ClientDashboard) {
+  const j = d.journeys;
+  if (!j || !j.known) return null;
+  const creativeOf = new Map<string, ClientDashboard["creatives"][number]>();
+  for (const c of d.creatives) for (const m of c.metaAdIds) creativeOf.set(m, c);
+  const campaignOf = new Map(d.ads.map((a) => [a.meta_ad_id, a.campaign_name]));
+  const rows = (j.clients?.rows ?? []).map((r, i) => {
+    const c = r.metaAdId ? creativeOf.get(r.metaAdId) : undefined;
+    return {
+      code: `KL-${String(i + 1).padStart(3, "0")}`, clientDate: r.clientDate,
+      campaign: r.metaAdId ? campaignOf.get(r.metaAdId) ?? null : null, creative: c?.name ?? null, creativeKey: c?.key ?? null,
+      phoneIntake: r.phoneIntake, called: r.called, route: r.route, followUpLink: r.followUpLink, showMarked: r.showMarked, dealValue: r2(r.dealValue),
+    };
+  });
+  const bySource = new Map<string, { creative: string; creativeKey: string | null; clients: number; dealValue: number; spend: number | null }>();
+  for (const r of rows) {
+    const k = r.creativeKey ?? "onbekend";
+    const c = r.creativeKey ? d.creatives.find((x) => x.key === r.creativeKey) : undefined;
+    const e = bySource.get(k) ?? { creative: r.creative ?? "Onbekende advertentie", creativeKey: r.creativeKey, clients: 0, dealValue: 0, spend: c ? c.spend : null };
+    e.clients += 1;
+    e.dealValue += r.dealValue ?? 0;
+    bySource.set(k, e);
+  }
+  const sources = [...bySource.values()]
+    .map((e) => ({ ...e, dealValue: r2(e.dealValue), spend: r2(e.spend), cpa: e.spend !== null && e.clients ? r2(e.spend / e.clients) : null }))
+    .sort((a, b) => b.clients - a.clients || (a.cpa ?? Infinity) - (b.cpa ?? Infinity));
+  const n = d.journeyNotes;
+  return {
+    phone: j.phone ? { ...j.phone, dealValue: r2(j.phone.dealValue), toLocation: r2(j.phone.toLocation), toClient: r2(j.phone.toClient) } : null,
+    location: j.location ? {
+      ...j.location, coverage: r2(j.location.coverage), showRate: r2(j.location.showRate), closingRate: r2(j.location.closingRate), intakeToClient: r2(j.location.intakeToClient),
+      routes: j.location.routes.map((r) => ({ ...r, showRate: r2(r.showRate), coverage: r2(r.coverage), intakeToClient: r2(r.intakeToClient), dealValue: r2(r.dealValue) })),
+    } : null,
+    clients: j.clients ? {
+      won: j.clients.won, dealValue: r2(j.clients.dealValue), avgDeal: j.clients.won ? r2(j.clients.dealValue / j.clients.won) : null,
+      costPerClient: r2(d.k.costPerClient), leadToClient: r2(j.clients.leadToClient), journeys: j.clients.journeys,
+      withPhoneIntake: j.clients.withPhoneIntake, personallyCalled: j.clients.personallyCalled, viaFollowUpLink: j.clients.viaFollowUpLink,
+      sources: sources.slice(0, 6), rows,
+    } : null,
+    insights: n,
+  };
+}
+
 const tested = (c: ClientDashboard["creatives"][number]) => c.spend >= MIN_BASE.spend || c.metaLeads >= 8;
 
 function periodView(d: ClientDashboard) {
@@ -65,7 +113,12 @@ function periodView(d: ClientDashboard) {
       clientsChange: pg && g ? r2(change(g.clients, pg.clients)) : null,
       costPerClientChange: r2(change(d.k.costPerClient, prevCpc)),
       revenueChange: pg ? r2(change(d.revenue, pg.revenue)) : null,
+      telIntakes: d.journeys?.phone?.booked ?? null,
+      locIntakes: d.journeys?.location?.booked ?? null,
+      telIntakesChange: d.prevKnown ? r2(change(d.journeys?.phone?.booked, d.prevJourneys?.phone?.booked)) : null,
+      locIntakesChange: d.prevKnown ? r2(change(d.journeys?.location?.booked, d.prevJourneys?.location?.booked)) : null,
     },
+    journeys: journeyView(d),
     prev: d.prevKnown && d.prevWin ? {
       since: d.prevWin.since, until: d.prevWin.until, spend: r2(d.prevK?.spend), metaLeads: d.prev?.meta?.metaLeads ?? null, cpl: r2(d.prevK?.cpl),
       intakes: pg?.intakes ?? null, clients: pg?.clients ?? null, costPerClient: r2(prevCpc), revenue: r2(pg?.revenue),
@@ -141,6 +194,7 @@ function common(d: ClientDashboard, whole: ClientDashboard) {
     },
     quality: d.quality, callDataKnown: d.callDataKnown, dataQuality: qualityIssues(whole),
     ids: { metaAdAccount: d.client.meta_ad_account_id, ghlLocation: d.client.ghl_location_id },
+    calendars: d.calendars,
     revenueWeeks: d.revenueWeeks.map((w) => ({ ...w, revenue: r2(w.revenue) })),
     unusedAssets: d.unusedAssets.slice(0, 20).map((a) => ({ name: a.file_name.replace(/\.[a-z0-9]+$/i, ""), driveUrl: a.drive_url })),
     plans: plans.map((p) => ({ kind: p.kind, title: p.title, details: p.details, due: p.due_date, status: p.status })),

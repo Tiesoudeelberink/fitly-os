@@ -160,3 +160,48 @@ Tests: +2 schema-tests voor de datadekking.
   - thumbnail-links verlopen na 7 dagen (opnieuw exporteren);
   - 1920 px niet met de screenshottool te controleren (alleen 1440).
 - **Uitrol:** naar de andere 14 klanten pas na akkoord.
+
+## V4 fase 1 – KPI-kaarten en intake-zijpanelen (28-11-2026, pilot Balans)
+- **Audit (hergebruikt):**
+  - leads (cohort, stage, dealwaarde, Meta-ad-ID);
+  - `lead_appointments` (GHL-agenda's): status alleen confirmed/cancelled, geen showed/no-show;
+  - `lead_stage_events` (pipelinehistorie);
+  - `lead_activities` (belpogingen);
+  - creatives met Meta-ad-ID's;
+  - beslisregels, taken en het Softr-zijpaneel.
+- **Nieuw: `client_calendars` (migratie 0027):** agenda-indeling per klant, met intaketype, boekingsroute en `verified`.
+  - Balans: kennismaking = telefonisch; opvolg-proefsessie = opvolglink (niet bevestigd); reguliere proefsessie = route onbekend.
+  - De reguliere agenda telt dus niet automatisch als "direct vanuit campagne".
+- **Nieuw: `src/lib/intake-journeys.ts`:** één rekenlaag per unieke lead in het cohort.
+  - Telefonische intakes, locatie-intakes, boekingsroutes en gewonnen klanten.
+  - Betsy-teksten per paneel (feit, hypothese, advies).
+  - Getest in `test:kpi`.
+- **Export:**
+  - `kpi.telIntakes` en `kpi.locIntakes` met verandering;
+  - `journeys` per periode;
+  - klanten geanonimiseerd (KL-001);
+  - CPA per bron = spend van die creative / klanten via het Meta-ad-ID.
+- **Softr:**
+  - 8 KPI-kaarten, met telefonisch vóór locatie.
+  - Drie aanklikbare zijpanelen:
+    - Telefonische intakes (620 px);
+    - Intakes op locatie, met tabbladen Overzicht, Boekingsroutes en Automatiseringen (840 px);
+    - Nieuwe klanten (840 px).
+  - "Maak taak" vanuit Betsy.
+  - Het dashboard-JSON staat over 3 tekstvelden.
+- **Balans (eerste 3 maanden):**
+  - 22 telefonische intakes: 11 naar locatie (50%), 6 klant (27%), 9 zonder vervolgstap.
+  - 51 locatie-intakes: shows ≥ 20, 6 no-show, 8 geannuleerd, 1 toekomstig, 16 uitkomst onbekend (62% gemarkeerd, dus show-up N/B).
+  - Routes: opvolg-agenda 20 (8 klant), reguliere agenda 28 (11 klant), alleen fase 3.
+  - 21 klanten: 8 via opvolg-agenda, 11 via reguliere agenda, 2 zonder locatie-intake.
+- **Ontbreekt nog:**
+  - uitgevoerd/no-show van telefonische intakes (niet geregistreerd in GHL);
+  - bevestiging- en reminderstatus (Workflow API 403);
+  - herkomst van de reguliere agenda (te bevestigen);
+  - GHL-contact-ID voor links;
+  - toekomstige afspraken alleen tot de dataset-einddatum.
+- **Volgende fasen (nog niet gebouwd):**
+  - Opportunity Engine (fase 4);
+  - zijpanelen Spend, Leads, CPL, Kosten per klant en Omzet (fase 5);
+  - QA (fase 6);
+  - live (fase 7).
