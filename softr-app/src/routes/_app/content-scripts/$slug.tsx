@@ -353,7 +353,7 @@ function ContentClientPage() {
                       {high ? (
                         <span className="rounded-lg border border-positive/25 bg-positive-soft px-1.5 py-0.5 text-[11px] text-positive" title="Body die nog niet met een winnende hook is getest">Hoog</span>
                       ) : (
-                        <span className="whitespace-nowrap text-muted-foreground">nog beoordelen</span>
+                        <span className="pr-3 whitespace-nowrap text-muted-foreground">nog beoordelen</span>
                       )}
                     </td>
                     <td className="max-w-48 truncate text-muted-foreground">{b.examples.join(', ')}</td>
