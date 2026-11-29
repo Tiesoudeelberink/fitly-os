@@ -213,13 +213,13 @@ function ContentClientPage() {
   }
   const kpis: { label: string; value: string; href: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { label: 'Video’s in Drive', value: num(c.filmed), href: '#filmdagen', icon: Video },
-    { label: 'Geteste creatives', value: num(c.tested), href: '#getest', icon: PlayCircle },
-    { label: 'Ongetest (backlog)', value: `${c.backlogIsUpperBound ? '≤' : ''}${c.backlog}`, href: '#backlog', icon: Layers },
-    { label: 'Actieve advertenties', value: num(c.liveAds), href: '#getest', icon: Film },
-    { label: 'Bewezen winnaars', value: num(c.winners), href: '#getest', icon: Trophy },
+    { label: 'Getest', value: num(c.tested), href: '#getest', icon: PlayCircle },
+    { label: 'Ongetest', value: `${c.backlogIsUpperBound ? '≤' : ''}${c.backlog}`, href: '#backlog', icon: Layers },
+    { label: 'Live ads', value: num(c.liveAds), href: '#getest', icon: Film },
+    { label: 'Winnaars', value: num(c.winners), href: '#getest', icon: Trophy },
     { label: 'Te weinig data', value: num(c.tooLittleData), href: '#getest', icon: AlertTriangle },
     { label: 'Filmdagen', value: num(c.filmDays), href: '#filmdagen', icon: Clapperboard },
-    { label: 'Openstaande scripts', value: num(openScripts.length), href: '#scripts', icon: FileText },
+    { label: 'Open scripts', value: num(openScripts.length), href: '#scripts', icon: FileText },
   ]
   return (
     <div className="space-y-3">
@@ -329,7 +329,7 @@ function ContentClientPage() {
           action={c.backlogIsUpperBound ? <span className="text-muted-foreground">bovengrens</span> : null}
         >
           <table className="w-full text-xs">
-            <thead className="text-left text-muted-foreground">
+            <thead className="text-left whitespace-nowrap text-muted-foreground">
               <tr>
                 <th className="py-1">Groep</th>
                 <th className="py-1 text-right">Aantal</th>
@@ -353,7 +353,7 @@ function ContentClientPage() {
                       {high ? (
                         <span className="rounded-lg border border-positive/25 bg-positive-soft px-1.5 py-0.5 text-[11px] text-positive" title="Body die nog niet met een winnende hook is getest">Hoog</span>
                       ) : (
-                        <span className="text-muted-foreground">nog beoordelen</span>
+                        <span className="whitespace-nowrap text-muted-foreground">nog beoordelen</span>
                       )}
                     </td>
                     <td className="max-w-48 truncate text-muted-foreground">{b.examples.join(', ')}</td>
