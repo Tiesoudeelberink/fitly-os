@@ -120,7 +120,15 @@ function contentView(d: ClientDashboard, thumbs: Thumbs) {
   const ci = contentIntel({
     assets: d.assets, shootDays: d.shootDays as { id: string; shoot_date: string; notes: string | null; drive_folder_url: string | null }[],
     links: d.links, dataEnd: d.dataEnd ?? d.today,
-    creatives: d.creatives.map((c) => ({ name: c.name, live: c.live, spend: c.spend, metaLeads: c.metaLeads, intakes: c.intakes, clients: c.clients, startedOn: c.startedOn, thumbAdId: c.thumbAdId })),
+    creatives: d.creatives.map((c) => {
+      // A confirmed Drive file is its own creative, named after the file and its film day ("H3 B1" exists on both days).
+      const folder = c.linked ? (d.assets as { drive_file_id: string; folder_path: string | null }[]).find((a) => a.drive_file_id === c.driveFileId)?.folder_path ?? null : null;
+      const day = folder?.split("/")[0].trim() ?? null;
+      return {
+        name: c.name, live: c.live, spend: c.spend, metaLeads: c.metaLeads, intakes: c.intakes, clients: c.clients, startedOn: c.startedOn, thumbAdId: c.thumbAdId, adCount: c.adIds.length,
+        ...(c.linked ? { groupKey: c.key, label: day ? `${c.name} (${day})` : c.name } : {}),
+      };
+    }),
     accountCostPerClient: d.account.costPerClient,
     accountLeadToClient: d.journeys?.clients?.leadToClient ?? null,
   });

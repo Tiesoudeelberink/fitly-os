@@ -17,6 +17,10 @@ export type CiLink = { asset_id: string; match_status: string };
 export type CiCreative = {
   name: string; live: boolean; spend: number; metaLeads: number; intakes: number | null; clients: number | null;
   startedOn: string | null; thumbAdId: string | null;
+  /** A confirmed Drive file: its ads are one creative, kept apart from a same-named file of another film day. */
+  groupKey?: string; label?: string;
+  /** How many ads this row adds up (a confirmed file can run in several ads). Default 1. */
+  adCount?: number;
 };
 export type CiSettings = { minSpend: number; minDays: number; backlogTestMin: number; filmDayMax: number };
 export const DEFAULT_SETTINGS: CiSettings = { minSpend: 75, minDays: 7, backlogTestMin: 8, filmDayMax: 4 };
@@ -51,10 +55,12 @@ export function contentIntel(input: {
   const uncoded: CiCreative[] = [];
   for (const c of input.creatives) {
     // Ads without a V/H code (e.g. "#6 - TOE") are their own creative, under their own name.
-    const k = creativeCode(c.name) ?? { code: c.name.replace(/\s*-\s*TOE.*$/i, "").trim() || c.name, hook: "", body: "" };
+    const parsed = creativeCode(c.name) ?? { code: c.name.replace(/\s*-\s*TOE.*$/i, "").trim() || c.name, hook: "", body: "" };
+    const k = c.label ? { ...parsed, code: c.label } : parsed;
     if (!creativeCode(c.name)) uncoded.push(c);
-    const e = byCode.get(k.code) ?? { ...k, ads: 0, live: false, spend: 0, leads: 0, intakes: 0, clients: 0, startedOn: null, names: [], thumbAdId: null };
-    e.ads += 1;
+    const gk = c.groupKey ?? k.code;
+    const e = byCode.get(gk) ?? { ...k, ads: 0, live: false, spend: 0, leads: 0, intakes: 0, clients: 0, startedOn: null, names: [], thumbAdId: null };
+    e.ads += c.adCount ?? 1;
     e.live ||= c.live;
     e.spend += c.spend;
     e.leads += c.metaLeads;
@@ -63,7 +69,7 @@ export function contentIntel(input: {
     e.startedOn = [e.startedOn, c.startedOn].filter((x): x is string => !!x).sort()[0] ?? null;
     e.names.push(c.name);
     e.thumbAdId ??= c.thumbAdId;
-    byCode.set(k.code, e);
+    byCode.set(gk, e);
   }
   const tested = [...byCode.values()].map((e) => {
     const daysLive = e.startedOn ? days(e.startedOn, dataEnd) : null;
