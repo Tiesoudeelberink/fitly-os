@@ -187,8 +187,18 @@ export const importKlantdashboards = createServerFn({ method: 'POST' })
     let created = 0
     let updated = 0
     for (const c of body.clients) {
+      // Content & Scripts lives in its own field: the content pages read only that, the dashboard stays smaller.
+      const { contentIntel, ...dashboardDoc } = c as typeof c & {
+        contentIntel?: unknown
+      }
+      const content =
+        contentIntel === undefined ? null : JSON.stringify(contentIntel)
+      if (content !== null && new TextEncoder().encode(content).length > 64000)
+        throw new Error(
+          `Contentgegevens van ${c.name} zijn te groot voor het veld (${content.length} tekens).`,
+        )
       const [part1 = '', part2 = '', part3 = ''] = splitDocument(
-        JSON.stringify(c),
+        JSON.stringify(dashboardDoc),
       )
       const values = {
         klant: c.name,
@@ -199,6 +209,7 @@ export const importKlantdashboards = createServerFn({ method: 'POST' })
         dashboard: part1,
         dashboard2: part2 === '' ? null : part2,
         dashboard3: part3 === '' ? null : part3,
+        content,
       }
       const id = bySlug.get(c.slug)
       if (id) {

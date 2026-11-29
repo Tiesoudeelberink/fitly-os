@@ -42,10 +42,20 @@ export type Item = {
   archived?: boolean
 }
 
-export type MatrixCell = { body: string; status: string; clients?: number; spend?: number }
+export type MatrixCell = {
+  body: string
+  status: string
+  clients?: number
+  spend?: number
+}
 
 export type Ci = {
-  settings: { minSpend: number; minDays: number; backlogTestMin: number; filmDayMax: number }
+  settings: {
+    minSpend: number
+    minDays: number
+    backlogTestMin: number
+    filmDayMax: number
+  }
   counts: {
     filmed: number
     tested: number
@@ -84,12 +94,29 @@ export type Ci = {
     groups: { group: string; count: number }[]
   }[]
   tested: Tested[]
-  backlog: { group: string; count: number; examples: string[]; driveUrl: string | null }[]
+  backlog: {
+    group: string
+    count: number
+    examples: string[]
+    driveUrl: string | null
+  }[]
   untestedBodiesForWinner: { code: string; untested: string[] }[]
   lastFilmDay: string | null
   items?: Item[]
-  components?: { filmDay: string; hooks: string[]; bodies: string[]; matrix: { hook: string; cells: MatrixCell[] }[] }[]
-  combos?: { filmDay: string; hook: string; body: string; availability: string; potential: string; why: string }[]
+  components?: {
+    filmDay: string
+    hooks: string[]
+    bodies: string[]
+    matrix: { hook: string; cells: MatrixCell[] }[]
+  }[]
+  combos?: {
+    filmDay: string
+    hook: string
+    body: string
+    availability: string
+    potential: string
+    why: string
+  }[]
   filmDayStats?: {
     name: string
     hooks: number
@@ -102,12 +129,17 @@ export type Ci = {
   }[]
 }
 
-export const driveFile = (id: string) => `https://drive.google.com/file/d/${id}/view`
+export const driveFile = (id: string) =>
+  `https://drive.google.com/file/d/${id}/view`
 
 export const eur = (v: N) =>
-  v === null ? 'N/B' : `€${v.toLocaleString('nl-NL', { maximumFractionDigits: v < 100 ? 2 : 0 })}`
-export const num = (v: N | undefined) => (v === null || v === undefined ? 'N/B' : v.toLocaleString('nl-NL'))
-export const date = (v: string | null | undefined) => (v ? v.slice(0, 10).split('-').reverse().join('-') : 'N/B')
+  v === null
+    ? 'N/B'
+    : `€${v.toLocaleString('nl-NL', { maximumFractionDigits: v < 100 ? 2 : 0 })}`
+export const num = (v: N | undefined) =>
+  v === null || v === undefined ? 'N/B' : v.toLocaleString('nl-NL')
+export const date = (v: string | null | undefined) =>
+  v ? v.slice(0, 10).split('-').reverse().join('-') : 'N/B'
 
 export const VERDICT_TONE: Record<string, string> = {
   Winnaar: 'border-positive/25 bg-positive-soft text-positive',
@@ -138,7 +170,8 @@ export const CELL_TONE: Record<string, string> = {
   'Te weinig data': 'bg-unknown-soft text-muted-foreground',
   'Te vroeg': 'bg-unknown-soft text-muted-foreground',
   Onbewezen: 'bg-unknown-soft text-muted-foreground',
-  'Gemonteerd, ongetest': 'bg-warning-soft text-warning-strong border-warning/30',
+  'Gemonteerd, ongetest':
+    'bg-warning-soft text-warning-strong border-warning/30',
   'Montage mogelijk': 'bg-card text-muted-foreground border-dashed',
   'Nieuwe opname nodig': 'bg-card text-muted-foreground/60 border-dashed',
 }

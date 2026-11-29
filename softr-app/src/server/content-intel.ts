@@ -608,14 +608,20 @@ function contentOf(
   doc: { contentIntel?: unknown },
 ): string | null {
   if (f.content) return f.content
-  return doc.contentIntel === undefined ? null : JSON.stringify(doc.contentIntel)
+  return doc.contentIntel === undefined
+    ? null
+    : JSON.stringify(doc.contentIntel)
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
 const nlDate = (iso: string) => iso.split('-').reverse().join('-')
-const who = (u: { fullName?: string | null; email?: string | null } | null | undefined) =>
-  u?.fullName?.trim() || u?.email || 'onbekend'
-const label = (v: unknown) => linksOf(v)[0]?.label ?? null
+const who = (
+  u: { fullName?: string | null; email?: string | null } | null | undefined,
+) => u?.fullName?.trim() || u?.email || 'onbekend'
+const label = (v: Parameters<typeof linksOf>[0]): string | null => {
+  const l = linksOf(v)[0]?.label
+  return typeof l === 'string' ? l : null
+}
 const optional = (s: string | null | undefined) =>
   s === undefined ? undefined : s === null || s.trim() === '' ? null : s.trim()
 
@@ -723,7 +729,13 @@ export const loadContentOverview = createServerFn().handler(
       })
       .sort((a, b) => {
         const rank = (x: ContentRow) =>
-          x.urgency === 'hoog' ? 0 : x.urgency === 'midden' ? 1 : x.hasData ? 2 : 3
+          x.urgency === 'hoog'
+            ? 0
+            : x.urgency === 'midden'
+              ? 1
+              : x.hasData
+                ? 2
+                : 3
         return rank(a) - rank(b) || a.name.localeCompare(b.name, 'nl')
       })
   },
@@ -832,19 +844,28 @@ export const loadContentClient = createServerFn()
     const none = { records: [] }
     const [scripts, learnings, filmdagen, tests, backlog] = klantId
       ? await Promise.all([
-          ds.list(scriptsQuery).where((q) => q.klant.is(klantId)).limit(200),
+          ds
+            .list(scriptsQuery)
+            .where((q) => q.klant.is(klantId))
+            .limit(200),
           ds
             .list(learningsQuery)
             .where((q) => q.klant.is(klantId))
             .orderBy((q) => q.Created.desc)
             .limit(100),
-          ds.list(filmdagenQuery).where((q) => q.klant.is(klantId)).limit(50),
+          ds
+            .list(filmdagenQuery)
+            .where((q) => q.klant.is(klantId))
+            .limit(50),
           ds
             .list(testsQuery)
             .where((q) => q.klant.is(klantId))
             .orderBy((q) => q.Created.desc)
             .limit(100),
-          ds.list(backlogQuery).where((q) => q.klant.is(klantId)).limit(500),
+          ds
+            .list(backlogQuery)
+            .where((q) => q.klant.is(klantId))
+            .limit(500),
         ])
       : [none, none, none, none, none]
     return {
@@ -854,91 +875,81 @@ export const loadContentClient = createServerFn()
       type: doc.type ?? null,
       dataEnd: doc.dataEnd ?? null,
       content: contentOf(row.fields, doc),
-      scripts: scripts.records.map(
-        (s): ScriptRow => ({
-          id: s.id,
-          title: fieldText(s.fields.Titel),
-          status: label(s.fields.Status),
-          hook: fieldText(s.fields.hook),
-          angle: fieldText(s.fields.angle),
-          script: fieldText(s.fields.script),
-          filmDate: dateText(s.fields.filmdatum),
-          driveLink: fieldText(s.fields.driveLink),
-          filmdagId: linksOf(s.fields.filmdag)[0]?.id ?? null,
-          filmdag: label(s.fields.filmdag),
-          hypothesis: fieldText(s.fields.hypothese),
-          audience: fieldText(s.fields.doelgroep),
-          offer: fieldText(s.fields.aanbod),
-          cta: fieldText(s.fields.cta),
-          author: fieldText(s.fields.auteur),
-          version: typeof s.fields.versie === 'number' ? s.fields.versie : null,
-          created: dateText(s.fields.Created),
-        }),
-      ),
-      learnings: learnings.records.map(
-        (l): LearningRow => ({
-          id: l.id,
-          title: fieldText(l.fields.Titel),
-          text: fieldText(l.fields.tekst),
-          evidence: label(l.fields.bewijsniveau),
-          kind: label(l.fields.soort),
-          created: dateText(l.fields.Created),
-          history: fieldText(l.fields.historie),
-          creatives: fieldText(l.fields.creatives),
-          lastEvaluation: dateText(l.fields.evaluatie),
-          relevance: fieldText(l.fields.relevantie),
-        }),
-      ),
+      scripts: scripts.records.map((s): ScriptRow => ({
+        id: s.id,
+        title: fieldText(s.fields.Titel),
+        status: label(s.fields.Status),
+        hook: fieldText(s.fields.hook),
+        angle: fieldText(s.fields.angle),
+        script: fieldText(s.fields.script),
+        filmDate: dateText(s.fields.filmdatum),
+        driveLink: fieldText(s.fields.driveLink),
+        filmdagId: linksOf(s.fields.filmdag)[0]?.id ?? null,
+        filmdag: label(s.fields.filmdag),
+        hypothesis: fieldText(s.fields.hypothese),
+        audience: fieldText(s.fields.doelgroep),
+        offer: fieldText(s.fields.aanbod),
+        cta: fieldText(s.fields.cta),
+        author: fieldText(s.fields.auteur),
+        version: typeof s.fields.versie === 'number' ? s.fields.versie : null,
+        created: dateText(s.fields.Created),
+      })),
+      learnings: learnings.records.map((l): LearningRow => ({
+        id: l.id,
+        title: fieldText(l.fields.Titel),
+        text: fieldText(l.fields.tekst),
+        evidence: label(l.fields.bewijsniveau),
+        kind: label(l.fields.soort),
+        created: dateText(l.fields.Created),
+        history: fieldText(l.fields.historie),
+        creatives: fieldText(l.fields.creatives),
+        lastEvaluation: dateText(l.fields.evaluatie),
+        relevance: fieldText(l.fields.relevantie),
+      })),
       filmdagen: filmdagen.records
-        .map(
-          (f): FilmdagRow => ({
-            id: f.id,
-            name: fieldText(f.fields.Naam),
-            key: fieldText(f.fields.sleutel),
-            date: dateText(f.fields.datum),
-            location: fieldText(f.fields.locatie),
-            speakers: fieldText(f.fields.sprekers),
-            offer: fieldText(f.fields.aanbod),
-            audience: fieldText(f.fields.doelgroep),
-            goal: fieldText(f.fields.doel),
-            status: label(f.fields.Status),
-            driveLink: fieldText(f.fields.driveLink),
-            notes: fieldText(f.fields.notities),
-          }),
-        )
+        .map((f): FilmdagRow => ({
+          id: f.id,
+          name: fieldText(f.fields.Naam),
+          key: fieldText(f.fields.sleutel),
+          date: dateText(f.fields.datum),
+          location: fieldText(f.fields.locatie),
+          speakers: fieldText(f.fields.sprekers),
+          offer: fieldText(f.fields.aanbod),
+          audience: fieldText(f.fields.doelgroep),
+          goal: fieldText(f.fields.doel),
+          status: label(f.fields.Status),
+          driveLink: fieldText(f.fields.driveLink),
+          notes: fieldText(f.fields.notities),
+        }))
         .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999')),
-      tests: tests.records.map(
-        (t): TestRow => ({
-          id: t.id,
-          title: fieldText(t.fields.Titel),
-          start: dateText(t.fields.startdatum),
-          creative: fieldText(t.fields.creative),
-          file: fieldText(t.fields.bestand),
-          hypothesis: fieldText(t.fields.hypothese),
-          variable: label(t.fields.variabele),
-          why: fieldText(t.fields.waarom),
-          potential: label(t.fields.potentie),
-          priority: label(t.fields.prioriteit),
-          budget: typeof t.fields.budget === 'number' ? t.fields.budget : null,
-          criterion: fieldText(t.fields.criterium),
-          evaluationDate: dateText(t.fields.evaluatiedatum),
-          owner: fieldText(t.fields.verantwoordelijke),
-          status: label(t.fields.Status),
-          outcome: fieldText(t.fields.uitkomst),
-          confirmed: label(t.fields.bevestigd),
-          learning: label(t.fields.learning),
-          created: dateText(t.fields.Created),
-        }),
-      ),
-      backlogStatus: backlog.records.map(
-        (b): BacklogStatusRow => ({
-          id: b.id,
-          fileId: fieldText(b.fields.fileId),
-          priority: label(b.fields.prioriteit),
-          status: label(b.fields.Status),
-          note: fieldText(b.fields.notitie),
-        }),
-      ),
+      tests: tests.records.map((t): TestRow => ({
+        id: t.id,
+        title: fieldText(t.fields.Titel),
+        start: dateText(t.fields.startdatum),
+        creative: fieldText(t.fields.creative),
+        file: fieldText(t.fields.bestand),
+        hypothesis: fieldText(t.fields.hypothese),
+        variable: label(t.fields.variabele),
+        why: fieldText(t.fields.waarom),
+        potential: label(t.fields.potentie),
+        priority: label(t.fields.prioriteit),
+        budget: typeof t.fields.budget === 'number' ? t.fields.budget : null,
+        criterion: fieldText(t.fields.criterium),
+        evaluationDate: dateText(t.fields.evaluatiedatum),
+        owner: fieldText(t.fields.verantwoordelijke),
+        status: label(t.fields.Status),
+        outcome: fieldText(t.fields.uitkomst),
+        confirmed: label(t.fields.bevestigd),
+        learning: label(t.fields.learning),
+        created: dateText(t.fields.Created),
+      })),
+      backlogStatus: backlog.records.map((b): BacklogStatusRow => ({
+        id: b.id,
+        fileId: fieldText(b.fields.fileId),
+        priority: label(b.fields.prioriteit),
+        status: label(b.fields.Status),
+        note: fieldText(b.fields.notitie),
+      })),
     }
   })
 
@@ -949,7 +960,10 @@ const filmdagIn = z.object({
   klantId: z.string().min(1),
   naam: z.string().trim().min(1).max(120),
   sleutel: z.string().trim().max(60).nullable(),
-  datum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  datum: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
   locatie: z.string().max(300),
   sprekers: z.string().max(300),
   aanbod: z.string().max(300),
@@ -965,7 +979,10 @@ export const saveFilmdag = createServerFn({ method: 'POST' })
   .validator(filmdagIn)
   .handler(async ({ data, context }) => {
     mayWrite(context.user?.userGroupIds)
-    if (data.driveLink && !/^https:\/\/(drive|docs)\.google\.com\//.test(data.driveLink))
+    if (
+      data.driveLink &&
+      !/^https:\/\/(drive|docs)\.google\.com\//.test(data.driveLink)
+    )
       throw new Error('De Drive-link moet een Google Drive-adres zijn.')
     const values = {
       Naam: data.naam,
@@ -1030,7 +1047,13 @@ export const saveScript = createServerFn({ method: 'POST' })
     }
     if (!data.id) {
       const created = await ds.create(scriptCreate, {
-        data: { ...meta, hook: optional(data.hook), script: optional(data.script), auteur: editor, versie: 1 },
+        data: {
+          ...meta,
+          hook: optional(data.hook),
+          script: optional(data.script),
+          auteur: editor,
+          versie: 1,
+        },
       })
       await ds.create(versionCreate, {
         data: {
@@ -1050,8 +1073,10 @@ export const saveScript = createServerFn({ method: 'POST' })
     if (!current) throw new Error('Script niet gevonden.')
     const oldText = fieldText(current.fields.script)
     const oldHook = fieldText(current.fields.hook)
-    const changed = oldText !== data.script.trim() || oldHook !== data.hook.trim()
-    let version = typeof current.fields.versie === 'number' ? current.fields.versie : 1
+    const changed =
+      oldText !== data.script.trim() || oldHook !== data.hook.trim()
+    let version =
+      typeof current.fields.versie === 'number' ? current.fields.versie : 1
     if (changed) {
       const { records: versions } = await ds
         .list(versionsQuery)
@@ -1070,7 +1095,13 @@ export const saveScript = createServerFn({ method: 'POST' })
             toelichting: 'Versie van vóór de versiegeschiedenis',
           },
         })
-      version = Math.max(version, ...versions.map((v) => (typeof v.fields.versie === 'number' ? v.fields.versie : 0))) + 1
+      version =
+        Math.max(
+          version,
+          ...versions.map((v) =>
+            typeof v.fields.versie === 'number' ? v.fields.versie : 0,
+          ),
+        ) + 1
       await ds.create(versionCreate, {
         data: {
           Titel: `${data.titel} · v${version}`,
@@ -1086,17 +1117,31 @@ export const saveScript = createServerFn({ method: 'POST' })
     }
     await ds.update(scriptUpdate, {
       id: data.id,
-      data: { ...meta, ...(changed ? { hook: optional(data.hook), script: optional(data.script), versie: version } : {}) },
+      data: {
+        ...meta,
+        ...(changed
+          ? {
+              hook: optional(data.hook),
+              script: optional(data.script),
+              versie: version,
+            }
+          : {}),
+      },
     })
     return { id: data.id, version }
   })
 
 /** Move a script to another step of its life cycle (approve, archive, ...). */
 export const setScriptStatus = createServerFn({ method: 'POST' })
-  .validator(z.object({ id: z.string().min(1), status: z.enum(keys(SCRIPT_STATUS)) }))
+  .validator(
+    z.object({ id: z.string().min(1), status: z.enum(keys(SCRIPT_STATUS)) }),
+  )
   .handler(async ({ data, context }) => {
     mayWrite(context.user?.userGroupIds)
-    await ds.update(scriptUpdate, { id: data.id, data: { Status: { id: SCRIPT_STATUS[data.status] } } })
+    await ds.update(scriptUpdate, {
+      id: data.id,
+      data: { Status: { id: SCRIPT_STATUS[data.status] } },
+    })
     return { ok: true }
   })
 
@@ -1187,10 +1232,19 @@ export const setBacklogStatus = createServerFn({ method: 'POST' })
       .limit(1)
     const values = {
       ...(data.prioriteit !== undefined
-        ? { prioriteit: data.prioriteit === null ? null : { id: BACKLOG_PRIORITEIT[data.prioriteit] } }
+        ? {
+            prioriteit:
+              data.prioriteit === null
+                ? null
+                : { id: BACKLOG_PRIORITEIT[data.prioriteit] },
+          }
         : {}),
-      ...(data.status !== undefined ? { Status: { id: BACKLOG_STATUS[data.status] } } : {}),
-      ...(data.notitie !== undefined ? { notitie: optional(data.notitie) } : {}),
+      ...(data.status !== undefined
+        ? { Status: { id: BACKLOG_STATUS[data.status] } }
+        : {}),
+      ...(data.notitie !== undefined
+        ? { notitie: optional(data.notitie) }
+        : {}),
     }
     if (records[0]) {
       await ds.update(backlogUpdate, { id: records[0].id, data: values })
@@ -1214,7 +1268,10 @@ const testIn = z.object({
   id: z.string().nullable(),
   klantId: z.string().min(1),
   titel: z.string().trim().min(1).max(200),
-  startdatum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  startdatum: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
   creative: z.string().max(200),
   bestand: z.string().max(100),
   hypothese: z.string().max(4000),
@@ -1224,7 +1281,10 @@ const testIn = z.object({
   prioriteit: z.enum(keys(TEST_PRIORITEIT)).nullable(),
   budget: z.number().min(0).max(100000).nullable(),
   criterium: z.string().max(2000),
-  evaluatiedatum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  evaluatiedatum: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
   verantwoordelijke: z.string().max(120),
   status: z.enum(keys(TEST_STATUS)),
 })
@@ -1244,7 +1304,9 @@ export const saveTest = createServerFn({ method: 'POST' })
       variabele: data.variabele ? { id: TEST_VARIABELE[data.variabele] } : null,
       waarom: optional(data.waarom),
       potentie: data.potentie ? { id: TEST_POTENTIE[data.potentie] } : null,
-      prioriteit: data.prioriteit ? { id: TEST_PRIORITEIT[data.prioriteit] } : null,
+      prioriteit: data.prioriteit
+        ? { id: TEST_PRIORITEIT[data.prioriteit] }
+        : null,
       budget: data.budget,
       criterium: optional(data.criterium),
       evaluatiedatum: data.evaluatiedatum,
@@ -1261,17 +1323,24 @@ export const saveTest = createServerFn({ method: 'POST' })
       .where((q) => q.klant.is(data.klantId))
       .where((q) => q.Titel.is(data.titel))
       .limit(5)
-    const open = records.find((r) => !/Afgerond|Geëvalueerd/.test(label(r.fields.Status) ?? ''))
+    const open = records.find(
+      (r) => !/Afgerond|Geëvalueerd/.test(label(r.fields.Status) ?? ''),
+    )
     if (open) return { id: open.id, existing: true }
     const created = await ds.create(testCreate, { data: values })
     return { id: created.id, existing: false }
   })
 
 export const setTestStatus = createServerFn({ method: 'POST' })
-  .validator(z.object({ id: z.string().min(1), status: z.enum(keys(TEST_STATUS)) }))
+  .validator(
+    z.object({ id: z.string().min(1), status: z.enum(keys(TEST_STATUS)) }),
+  )
   .handler(async ({ data, context }) => {
     mayWrite(context.user?.userGroupIds)
-    await ds.update(testUpdate, { id: data.id, data: { Status: { id: TEST_STATUS[data.status] } } })
+    await ds.update(testUpdate, {
+      id: data.id,
+      data: { Status: { id: TEST_STATUS[data.status] } },
+    })
     return { ok: true }
   })
 
@@ -1366,9 +1435,11 @@ export const saveLearning = createServerFn({ method: 'POST' })
     const oldText = fieldText(cur.fields.tekst)
     const oldTitle = fieldText(cur.fields.Titel)
     const notes: string[] = []
-    if (oldLabel !== data.bewijs) notes.push(`bewijs ${oldLabel} → ${data.bewijs}`)
+    if (oldLabel !== data.bewijs)
+      notes.push(`bewijs ${oldLabel} → ${data.bewijs}`)
     if (oldTitle !== data.titel) notes.push(`was: "${oldTitle}"`)
-    if (oldText !== data.tekst.trim()) notes.push(`vorige tekst: "${oldText.slice(0, 600)}"`)
+    if (oldText !== data.tekst.trim())
+      notes.push(`vorige tekst: "${oldText.slice(0, 600)}"`)
     const history = fieldText(cur.fields.historie)
     await ds.update(learningUpdate, {
       id: data.id,

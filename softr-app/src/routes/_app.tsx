@@ -379,7 +379,10 @@ function AppSidebar() {
   }
   // A labelled group (Meer) starts collapsed. It opens on a click, or by itself while one of its pages is
   // open; in the icon-only sidebar every item shows, as the label is hidden there.
-  function groupOpen(group: string | undefined, groupItems: NavItem[]): boolean {
+  function groupOpen(
+    group: string | undefined,
+    groupItems: NavItem[],
+  ): boolean {
     if (group === undefined || state === 'collapsed') return true
     return moreOpen || groupItems.some((item) => item.to === current)
   }
