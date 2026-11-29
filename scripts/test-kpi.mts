@@ -175,3 +175,24 @@ console.log("content intel ok");
   assert.equal(ci.components[0].matrix.find((r) => r.hook === "H7")?.cells.find((c) => c.body === "B1")?.status, "Winnaar");
 }
 console.log("content items ok");
+
+// Creative weeks: ads of one video added up per Monday week; GHL leads by lead week through the Meta ad ID.
+{
+  const { creativeWeeks, mondayOf } = await import("../src/lib/creative-series.ts");
+  assert.equal(mondayOf("2026-11-29"), "2026-11-23");
+  const w = creativeWeeks({
+    adIds: ["a1", "a2"], metaAdIds: ["m1", "m2"],
+    daily: [
+      { ad_id: "a1", date: "2026-11-23", spend: 10, leads: 2 },
+      { ad_id: "a2", date: "2026-11-25", spend: "5.5", leads: 1 },
+      { ad_id: "x", date: "2026-11-25", spend: 99, leads: 9 },
+    ],
+    leads: [
+      { meta_ad_id: "m1", lead_date: "2026-11-24", reached_intake: true, stage: "klant" },
+      { meta_ad_id: "m2", lead_date: "2026-11-26", reached_intake: false, stage: "nieuw" },
+      { meta_ad_id: "m1", lead_date: "2026-10-01", reached_intake: true, stage: "klant" },
+    ],
+  });
+  assert.deepEqual(w, [["2026-11-23", 15.5, 3, 1, 1]], "other ads ignored; a lead in a week without Meta rows left out");
+}
+console.log("creative weeks ok");
