@@ -34,6 +34,7 @@ import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { cn } from '#/lib/utils.ts'
+import { ClientTabs } from '#/components/ClientTabs.tsx'
 import {
   createTaskFromAdvice,
   generateWeekupdate,
@@ -496,6 +497,8 @@ function WeeklyClientPage() {
       >
         <ChevronLeft className="size-4" /> Weekly Intelligence
       </Link>
+
+      <ClientTabs slug={d.slug} klantId={klantId} active="weekly" />
 
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-sidebar text-base font-bold text-primary">

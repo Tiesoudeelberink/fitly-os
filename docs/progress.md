@@ -241,3 +241,21 @@ Tests: +2 schema-tests voor de datadekking.
   - fase 4: generator in Fitly-stijl met statussen en versies;
   - fase 5: beslishistorie en evaluaties;
   - fase 6: maandagautomatisering.
+
+## Content & Scripts – fase 1: fundament (29-11-2026, pilot Balans)
+- **Bronnen hergebruikt:** export (Drive-bestanden van filmdagen, Meta-ads, GHL-klanten via Meta-ad-ID), Softr-tabellen Content (scripts) en Learnings. Geen nieuwe tabellen.
+- **Logica:** `src/lib/content-intel.ts` (getest in `scripts/test-kpi.mts`).
+  - Creatives gegroepeerd per code (V7 B1 enz.); ongecodeerde ads op naam.
+  - Oordeel eerst op klanten, dan kosten per klant: Winnaar / Potentiële winnaar / Verliezer / Te weinig data / Te vroeg / Onbewezen. Drempels: €75 spend, 7 dagen live; verliezer pas na 4 weken zonder klanten.
+  - Signaal "Lage CPL ≠ klanten".
+  - Backlog = Drive-bestanden zonder bevestigde ad-koppeling; zolang koppelingen onbevestigd zijn is dit een bovengrens.
+  - Contentadvies: backlog testen (≥8), nieuwe filmdag (<4), voldoende content of onvoldoende data, met kans, urgentie, waarom en wanneer het advies omslaat.
+- **Export:** `contentIntel` in de klantdashboard-export.
+- **Softr:**
+  - Navigatie: hoofdmenu Klanten dashboard, Weekly Intelligence, Content & Scripts, Taken; de rest onder het inklapbare "Meer".
+  - Klanttabs Overzicht / Weekly / Content & Scripts / Taken op alle klantpagina's.
+  - `/content-scripts`: Content Intelligence-overzicht met filterende KPI-kaarten, filters, klanttabel en voorbeeldpaneel.
+  - `/content-scripts/$slug`: advies met "Maak taak aan", 8 KPI's, filmdagen, backlog, winnaars/verliezers, scripts, learnings.
+- **Balans:** 81 bestanden (Filmdag 1 05-08, Filmdag 2 29-09), 17 geteste creatives, winnaars V7 B1 (10 klanten), V1 B1, V3 B1. Advies: eerst backlog testen; V7 is alleen met B1 getest terwijl B2/B3 gefilmd zijn.
+- **Ontbreekt:** balans_studio_content.json en afbeelding 1–2 niet ontvangen; video↔ad-koppelingen niet bevestigd.
+- **Volgt:** fase 2 contentbeheer, 3 performance-integratie, 4 AI/Script-assistent, 5 operations.

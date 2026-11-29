@@ -52,6 +52,7 @@ import {
 } from '#/components/ui/sheet.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
+import { ClientTabs } from '#/components/ClientTabs.tsx'
 import { stamp } from '#/lib/nl-format.ts'
 import {
   ClientsDrawer,
@@ -1953,6 +1954,8 @@ function DashboardPage() {
           </div>
         </div>
       </div>
+
+      <ClientTabs slug={d.slug} active="overzicht" />
 
       {/* Row 1: KPIs */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">

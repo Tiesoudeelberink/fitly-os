@@ -4,6 +4,7 @@ import { getClientDashboard, type ClientDashboard } from "@/lib/client-dashboard
 import { dashboardDecision } from "@/lib/dashboard-view";
 import { MIN_BASE, bookingRate, change, closingRate, costPerClient, ratio, showRate } from "@/lib/kpi";
 import { addDays, daysBetween } from "@/lib/period";
+import { contentIntel } from "@/lib/content-intel";
 import { STATUS_LABEL, TYPE_LABEL } from "@/lib/clients";
 import { DECISION_LABEL } from "@/lib/advice";
 
@@ -114,6 +115,25 @@ function weeklyView(d: ClientDashboard) {
   };
 }
 
+/** Content & Scripts: film days, tested creatives per code, backlog and the content advice (lifetime). */
+function contentView(d: ClientDashboard, thumbs: Thumbs) {
+  const ci = contentIntel({
+    assets: d.assets, shootDays: d.shootDays as { id: string; shoot_date: string; notes: string | null; drive_folder_url: string | null }[],
+    links: d.links, dataEnd: d.dataEnd ?? d.today,
+    creatives: d.creatives.map((c) => ({ name: c.name, live: c.live, spend: c.spend, metaLeads: c.metaLeads, intakes: c.intakes, clients: c.clients, startedOn: c.startedOn, thumbAdId: c.thumbAdId })),
+    accountCostPerClient: d.account.costPerClient,
+    accountLeadToClient: d.journeys?.clients?.leadToClient ?? null,
+  });
+  return {
+    ...ci,
+    tested: ci.tested.map((t) => ({
+      code: t.code, hook: t.hook, body: t.body, ads: t.ads, names: t.names, live: t.live, startedOn: t.startedOn, daysLive: t.daysLive,
+      spend: r2(t.spend), leads: t.leads, cpl: r2(t.cpl), intakes: t.intakes, clients: t.clients, costPerClient: r2(t.costPerClient),
+      verdict: t.verdict, lowCplFewClients: t.lowCplFewClients, thumb: t.thumbAdId ? thumbs.get(t.thumbAdId) ?? null : null,
+    })),
+  };
+}
+
 const tested = (c: ClientDashboard["creatives"][number]) => c.spend >= MIN_BASE.spend || c.metaLeads >= 8;
 
 function periodView(d: ClientDashboard) {
@@ -203,7 +223,7 @@ function qualityIssues(d: ClientDashboard) {
   return { level, issues: out };
 }
 
-function common(d: ClientDashboard, whole: ClientDashboard) {
+function common(d: ClientDashboard, whole: ClientDashboard, thumbs: Thumbs) {
   const plans = d.plans as { kind: string; title: string; details: string | null; due_date: string | null; status: string }[];
   const tasks = d.tasks as unknown as { title: string; due_date: string | null; urgency: string | null; evaluation_date: string | null; profiles: { full_name: string | null; email: string } | null }[];
   const t = d.terms;
@@ -249,6 +269,7 @@ function common(d: ClientDashboard, whole: ClientDashboard) {
     } : null,
     structure: d.structure.map((c) => ({ campaign: c.campaign, adsets: [...c.adsets.entries()].map(([id, ads]) => ({ id, ads: ads.map((a) => ({ name: a.name, status: a.status })) })) })),
     funnelVersions: d.funnelVersions,
+    contentIntel: contentView(whole, thumbs),
     scripts: (d.content as { title: string; hook: string | null; angle: string | null; script: string | null }[]).filter((c) => c.script || c.hook).map((c) => ({ ...c, script: clip(c.script, 400) })),
     log: (d.log as { kind: string; title: string; details: string | null; happened_on: string; source: string }[]).slice(0, 40).map((l) => ({ ...l, details: clip(l.details, 200) })),
     history: d.snapshots.map((s) => ({ start: s.period_start, end: s.period_end, scope: s.scope, ...s.metrics })),
@@ -310,7 +331,7 @@ export async function GET(request: Request) {
     }
     const shown = new Set(views.flatMap((v) => v.creatives.map((c) => c.key)));
     for (const key of Object.keys(creativeInfo)) if (!shown.has(key)) delete creativeInfo[key];
-    out.push({ ...common(base, dashes.at(-1)!), creativeInfo, periods: views });
+    out.push({ ...common(base, dashes.at(-1)!, thumbs), creativeInfo, periods: views });
   }
   return Response.json({ generatedAt: new Date().toISOString(), clients: out });
 }

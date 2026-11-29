@@ -113,3 +113,34 @@ console.log("intake journeys ok");
   assert.equal(s[0].cohort.clients, 1);
 }
 console.log("weekly ok");
+
+// Content Intelligence: ads per creative code added up once, judged on clients, unconfirmed links flagged.
+{
+  const { contentIntel, creativeCode } = await import("../src/lib/content-intel.ts");
+  assert.deepEqual(creativeCode("V7 B1 - TOE - new (okt)"), { code: "V7 B1", hook: "V7", body: "B1" });
+  assert.equal(creativeCode("#6 - TOE"), null);
+  const ci = contentIntel({
+    assets: [
+      { id: "a1", file_name: "V7 B1.mp4", folder_path: "Filmdag 1 / Body 1", drive_url: null, status: null },
+      { id: "a2", file_name: "Body 2.mov", folder_path: "Filmdag 1 / Body 2", drive_url: null, status: null },
+    ],
+    shootDays: [{ id: "s1", shoot_date: "2026-08-05", notes: null, drive_folder_url: null }],
+    links: [],
+    creatives: [
+      { name: "V7 B1 - TOE", live: false, spend: 300, metaLeads: 40, intakes: 12, clients: 8, startedOn: "2026-08-21", thumbAdId: null },
+      { name: "V7 B1 - TOE - new (nov)", live: true, spend: 80, metaLeads: 7, intakes: 2, clients: 2, startedOn: "2026-11-12", thumbAdId: null },
+      { name: "V5 B1 - TOE", live: false, spend: 60, metaLeads: 30, intakes: 1, clients: 0, startedOn: "2026-08-21", thumbAdId: null },
+    ],
+    dataEnd: "2026-11-27", accountCostPerClient: 73, accountLeadToClient: 0.16,
+  });
+  const v7 = ci.tested.find((t) => t.code === "V7 B1");
+  assert.equal(v7?.ads, 2);
+  assert.equal(v7?.clients, 10, "two ads of one video: clients added up once each");
+  assert.equal(v7?.verdict, "Winnaar");
+  assert.equal(ci.tested[0].code, "V7 B1", "sorted on clients first");
+  assert.equal(ci.tested.find((t) => t.code === "V5 B1")?.verdict, "Te weinig data", "€60 spend: under the €75 threshold");
+  assert.equal(ci.counts.backlogIsUpperBound, true);
+  assert.equal(ci.advice.kind, "Eerst backlog testen", "winning hook with an untested filmed body");
+  assert.match(ci.advice.why[0], /B2/);
+}
+console.log("content intel ok");

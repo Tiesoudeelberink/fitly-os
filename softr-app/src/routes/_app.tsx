@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-router'
 import type { LinkProps } from '@tanstack/react-router'
 import { createServerFn, useServerFn } from '@tanstack/react-start'
+import { useState } from 'react'
 import {
   definePage,
   defineVisibility,
@@ -18,6 +19,7 @@ import type { PageSettings } from '@softr/sdk'
 import { auth } from '@softr/sdk/server'
 import {
   ChevronsUpDown,
+  ChevronDown,
   LogOut,
   Monitor,
   Moon,
@@ -137,7 +139,7 @@ const TEAM_VISIBILITY: PageSettings['visibility'] = {
 const NAVIGATION: ReadonlyArray<NavItem> = [
   {
     to: '/',
-    label: 'Accounts',
+    label: 'Klanten dashboard',
     icon: LayoutDashboard,
     visibility: TEAM_VISIBILITY,
   },
@@ -148,43 +150,10 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
     visibility: TEAM_VISIBILITY,
   },
   {
-    to: '/weekupdate',
-    label: 'Weekupdate',
-    icon: CalendarRange,
+    to: '/content-scripts',
+    label: 'Content & Scripts',
+    icon: Clapperboard,
     visibility: TEAM_VISIBILITY,
-  },
-  {
-    to: '/klantdashboard',
-    label: 'Klantdashboards',
-    icon: PanelsTopLeft,
-    visibility: TEAM_VISIBILITY,
-  },
-  { to: '/vandaag', label: 'Vandaag', icon: Sun },
-  {
-    to: '/resultaten',
-    label: 'Command Center',
-    icon: Gauge,
-    visibility: {
-      userGroupTypes: ['LOGGED_IN_USERS'],
-      customGroups: [
-        '0f84512f-607a-43ec-af24-58403b0551ba',
-        '0688b0ee-45cd-49ca-933e-62b91fe914a1',
-        '369b8300-9d6b-4cbd-8173-92ebe829557d',
-      ],
-    },
-  },
-  {
-    to: '/klanten',
-    label: 'Klanten',
-    icon: Users,
-    visibility: {
-      userGroupTypes: ['LOGGED_IN_USERS'],
-      customGroups: [
-        '0f84512f-607a-43ec-af24-58403b0551ba',
-        '0688b0ee-45cd-49ca-933e-62b91fe914a1',
-        '369b8300-9d6b-4cbd-8173-92ebe829557d',
-      ],
-    },
   },
   {
     to: '/taken',
@@ -200,6 +169,49 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
     },
   },
   {
+    to: '/klantdashboard',
+    label: 'Klantdashboards',
+    icon: PanelsTopLeft,
+    visibility: TEAM_VISIBILITY,
+    group: 'Meer',
+  },
+  {
+    to: '/weekupdate',
+    label: 'Weekupdate',
+    icon: CalendarRange,
+    visibility: TEAM_VISIBILITY,
+    group: 'Meer',
+  },
+  { to: '/vandaag', label: 'Vandaag', icon: Sun, group: 'Meer' },
+  {
+    to: '/resultaten',
+    label: 'Command Center',
+    icon: Gauge,
+    visibility: {
+      userGroupTypes: ['LOGGED_IN_USERS'],
+      customGroups: [
+        '0f84512f-607a-43ec-af24-58403b0551ba',
+        '0688b0ee-45cd-49ca-933e-62b91fe914a1',
+        '369b8300-9d6b-4cbd-8173-92ebe829557d',
+      ],
+    },
+    group: 'Meer',
+  },
+  {
+    to: '/klanten',
+    label: 'Klanten',
+    icon: Users,
+    visibility: {
+      userGroupTypes: ['LOGGED_IN_USERS'],
+      customGroups: [
+        '0f84512f-607a-43ec-af24-58403b0551ba',
+        '0688b0ee-45cd-49ca-933e-62b91fe914a1',
+        '369b8300-9d6b-4cbd-8173-92ebe829557d',
+      ],
+    },
+    group: 'Meer',
+  },
+  {
     to: '/updates',
     label: 'Klantupdates',
     icon: MessageSquareText,
@@ -211,6 +223,7 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
         '369b8300-9d6b-4cbd-8173-92ebe829557d',
       ],
     },
+    group: 'Meer',
   },
   {
     to: '/creatives',
@@ -224,6 +237,7 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
         '369b8300-9d6b-4cbd-8173-92ebe829557d',
       ],
     },
+    group: 'Meer',
   },
   {
     to: '/funnel',
@@ -237,10 +251,11 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
         '369b8300-9d6b-4cbd-8173-92ebe829557d',
       ],
     },
+    group: 'Meer',
   },
   {
     to: '/content',
-    label: 'Content & scripts',
+    label: 'Scripts (oud overzicht)',
     icon: Clapperboard,
     visibility: {
       userGroupTypes: ['LOGGED_IN_USERS'],
@@ -250,6 +265,7 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
         '369b8300-9d6b-4cbd-8173-92ebe829557d',
       ],
     },
+    group: 'Meer',
   },
   {
     to: '/logboek',
@@ -263,6 +279,7 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
         '369b8300-9d6b-4cbd-8173-92ebe829557d',
       ],
     },
+    group: 'Meer',
   },
   {
     to: '/kennisbank',
@@ -276,6 +293,7 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
         '369b8300-9d6b-4cbd-8173-92ebe829557d',
       ],
     },
+    group: 'Meer',
   },
   {
     to: '/import',
@@ -285,6 +303,7 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
       userGroupTypes: ['LOGGED_IN_USERS'],
       customGroups: ['0f84512f-607a-43ec-af24-58403b0551ba'],
     },
+    group: 'Meer',
   },
 ]
 
@@ -332,7 +351,8 @@ function AppShell() {
 function AppSidebar() {
   const { pathname } = useLocation()
   const user = useCurrentUser()
-  const { setOpenMobile } = useSidebar()
+  const { setOpenMobile, state } = useSidebar()
+  const [moreOpen, setMoreOpen] = useState(false)
   const items = NAVIGATION.filter(
     (item) =>
       item.visibility === undefined ||
@@ -356,6 +376,12 @@ function AppSidebar() {
 
   function isCurrent(to: string): boolean {
     return to === current
+  }
+  // A labelled group (Meer) starts collapsed. It opens on a click, or by itself while one of its pages is
+  // open; in the icon-only sidebar every item shows, as the label is hidden there.
+  function groupOpen(group: string | undefined, groupItems: NavItem[]): boolean {
+    if (group === undefined || state === 'collapsed') return true
+    return moreOpen || groupItems.some((item) => item.to === current)
   }
 
   return (
@@ -395,9 +421,23 @@ function AppSidebar() {
         {[...groups].map(([group, groupItems]) => (
           <SidebarGroup key={group ?? ''}>
             {group !== undefined && (
-              <SidebarGroupLabel>{group}</SidebarGroupLabel>
+              <SidebarGroupLabel
+                render={
+                  <button
+                    type="button"
+                    aria-expanded={groupOpen(group, groupItems)}
+                    onClick={() => setMoreOpen(!groupOpen(group, groupItems))}
+                  />
+                }
+                className="cursor-pointer hover:text-sidebar-foreground"
+              >
+                {group}
+                <ChevronDown
+                  className={`ml-auto transition-transform ${groupOpen(group, groupItems) ? 'rotate-180' : ''}`}
+                />
+              </SidebarGroupLabel>
             )}
-            <SidebarGroupContent>
+            <SidebarGroupContent hidden={!groupOpen(group, groupItems)}>
               <SidebarMenu className="gap-0.5">
                 {groupItems.map((item) => (
                   <SidebarMenuItem key={item.to}>
