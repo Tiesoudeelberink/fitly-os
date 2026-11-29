@@ -36,10 +36,8 @@ import { Textarea } from '#/components/ui/textarea.tsx'
 import { cn } from '#/lib/utils.ts'
 import { ClientTabs } from '#/components/ClientTabs.tsx'
 import { ContentPulse } from '#/components/content/ContentPulse.tsx'
-import {
-  createTaskFromAdvice,
-  generateWeekupdate,
-} from '#/server/klantdashboard.ts'
+import { createTaskFromAdvice } from '#/server/klantdashboard.ts'
+import { WeekupdateGenerator } from '#/components/WeekupdateGenerator.tsx'
 import { markAsSent } from '#/server/klantupdates.ts'
 import {
   NOTE_SOORT,
@@ -434,16 +432,16 @@ function UpdatePanel({
       {latest && mine.length === 0 ? (
         <Button
           size="sm"
-          disabled={busy}
-          onClick={() =>
-            void run(
-              () => generateWeekupdate({ data: { slug } }),
-              'Concept aangemaakt.',
-            )
+          nativeButton={false}
+          render={
+            <Link
+              to="/weekly/$slug"
+              params={{ slug }}
+              search={{ tab: 'weekupdate' }}
+            />
           }
         >
-          <Sparkles className="size-3.5" /> Genereer concept (laatste 7 dagen
-          met data)
+          <Sparkles className="size-3.5" /> Naar de Weekupdate Generator
         </Button>
       ) : null}
       {msg ? <p className="text-xs font-medium">{msg}</p> : null}
@@ -910,66 +908,83 @@ function WeeklyClientPage() {
       ) : null}
 
       {tab === 'weekupdate' ? (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <Card
-            title="Gecontroleerde cijfers"
-            icon={CalendarRange}
-            action={
-              <span className="text-muted-foreground">
-                {short(w.since)} – {short(w.until)}
-              </span>
-            }
-          >
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-1">KPI</th>
-                  <th className="py-1 text-right">In de update</th>
-                  <th className="py-1 text-right">Huidige data</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-t">
-                  <td className="py-1">Spend</td>
-                  <td className="text-right">
-                    {eur(w.update?.reportedSpend ?? null, true)}
-                  </td>
-                  <td className="text-right">{eur(w.spend, true)}</td>
-                </tr>
-                <tr className="border-t">
-                  <td className="py-1">Leads (Meta)</td>
-                  <td className="text-right">
-                    {num(w.update?.reportedLeads ?? null)}
-                  </td>
-                  <td className="text-right">{num(w.metaLeads)}</td>
-                </tr>
-                <tr className="border-t">
-                  <td className="py-1">Tel. / locatie-intakes geboekt</td>
-                  <td className="text-right">N/B</td>
-                  <td className="text-right">
-                    {w.activity.telBooked} / {w.activity.locBooked}
-                  </td>
-                </tr>
-                <tr className="border-t">
-                  <td className="py-1">Nieuwe klanten</td>
-                  <td className="text-right">N/B</td>
-                  <td className="text-right">
-                    {w.activity.won} ({w.activity.wonFromEarlierWeeks} uit
-                    eerdere weken)
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              &quot;In de update&quot; is wat de klant destijds is verteld;
-              &quot;huidige data&quot; komt uit Meta en GoHighLevel zoals nu
-              opgeslagen. Kleine verschillen ontstaan door latere correcties in
-              Meta.
-            </p>
-          </Card>
-          <Card title="WhatsApp-weekupdate" icon={MessageCircle}>
-            <UpdatePanel w={w} latest={latest} drafts={drafts} slug={d.slug} />
-          </Card>
+        <div className="space-y-3">
+          {w.update ? null : (
+            <WeekupdateGenerator slug={d.slug} week={w.n} clientName={d.name} />
+          )}
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <Card
+              title="Gecontroleerde cijfers"
+              icon={CalendarRange}
+              action={
+                <span className="text-muted-foreground">
+                  {short(w.since)} – {short(w.until)}
+                </span>
+              }
+            >
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th className="py-1">KPI</th>
+                    <th className="py-1 text-right">In de update</th>
+                    <th className="py-1 text-right">Huidige data</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t">
+                    <td className="py-1">Spend</td>
+                    <td className="text-right">
+                      {eur(w.update?.reportedSpend ?? null, true)}
+                    </td>
+                    <td className="text-right">{eur(w.spend, true)}</td>
+                  </tr>
+                  <tr className="border-t">
+                    <td className="py-1">Leads (Meta)</td>
+                    <td className="text-right">
+                      {num(w.update?.reportedLeads ?? null)}
+                    </td>
+                    <td className="text-right">{num(w.metaLeads)}</td>
+                  </tr>
+                  <tr className="border-t">
+                    <td className="py-1">Tel. / locatie-intakes geboekt</td>
+                    <td className="text-right">N/B</td>
+                    <td className="text-right">
+                      {w.activity.telBooked} / {w.activity.locBooked}
+                    </td>
+                  </tr>
+                  <tr className="border-t">
+                    <td className="py-1">Nieuwe klanten</td>
+                    <td className="text-right">N/B</td>
+                    <td className="text-right">
+                      {w.activity.won} ({w.activity.wonFromEarlierWeeks} uit
+                      eerdere weken)
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                &quot;In de update&quot; is wat de klant destijds is verteld;
+                &quot;huidige data&quot; komt uit Meta en GoHighLevel zoals nu
+                opgeslagen. Kleine verschillen ontstaan door latere correcties
+                in Meta.
+              </p>
+            </Card>
+            <Card title="WhatsApp-weekupdate" icon={MessageCircle}>
+              {w.update ? (
+                <UpdatePanel
+                  w={w}
+                  latest={latest}
+                  drafts={drafts}
+                  slug={d.slug}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Deze week wordt hierboven gemaakt in de Weekupdate Generator.
+                  Verstuurde weekupdates blijven ongewijzigd in het archief.
+                </p>
+              )}
+            </Card>
+          </div>
         </div>
       ) : null}
 
