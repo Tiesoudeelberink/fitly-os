@@ -1457,3 +1457,70 @@ export const saveLearning = createServerFn({ method: 'POST' })
     })
     return { id: data.id }
   })
+
+// ── Weekly Intelligence ──
+
+/**
+ * Content progress for one client's week: the content advice, open and live tests, the tests whose
+ * evaluation date has passed, tests closed in the last 14 days and scripts still in progress.
+ */
+export const loadContentPulse = createServerFn()
+  .validator(z.object({ slug: z.string().min(1) }))
+  .handler(async ({ data }) => {
+    const c = await loadContentClient({ data: { slug: data.slug } })
+    if (c === null)
+      return {
+        found: false,
+        advice: null,
+        nextAction: null,
+        open: 0,
+        live: 0,
+        due: [],
+        recent: [],
+        scriptsInProgress: 0,
+      }
+    type Advice = { kind?: string; nextAction?: string }
+    let advice: Advice | null = null
+    try {
+      advice = c.content
+        ? ((JSON.parse(c.content) as { advice?: Advice }).advice ?? null)
+        : null
+    } catch {
+      advice = null
+    }
+    const day = today()
+    const closed = /Afgerond|Geëvalueerd/
+    const open = c.tests.filter((t) => !closed.test(t.status ?? ''))
+    const since = new Date(Date.now() - 14 * 86_400_000)
+      .toISOString()
+      .slice(0, 10)
+    return {
+      found: true,
+      advice: advice?.kind ?? null,
+      nextAction: advice?.nextAction ?? null,
+      open: open.length,
+      live: open.filter((t) => t.status === 'Live').length,
+      due: open
+        .filter((t) => t.evaluationDate && t.evaluationDate.slice(0, 10) <= day)
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          evaluationDate: t.evaluationDate,
+        })),
+      recent: c.tests
+        .filter(
+          (t) =>
+            closed.test(t.status ?? '') &&
+            (t.evaluationDate ?? '').slice(0, 10) >= since,
+        )
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          confirmed: t.confirmed,
+          learning: t.learning,
+        })),
+      scriptsInProgress: c.scripts.filter((s) =>
+        /Concept|Goedgekeurd|Filmdag gepland|In montage/.test(s.status ?? ''),
+      ).length,
+    }
+  })

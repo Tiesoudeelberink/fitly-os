@@ -191,11 +191,45 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
 
 type Ci = {
   counts?: Record<string, unknown>
-  advice?: { kind: string; chance: string; urgency: string; why: string[]; nextAction: string; changesWhen: string }
-  tested?: { code: string; verdict: string; spend: number | null; leads: number; intakes: number | null; clients: number | null; costPerClient: number | null; filmDay?: string | null; hook: string; body: string; live: boolean }[]
-  items?: { name: string; filmDay: string; av: string; potential?: string; why?: string; kind: string }[]
+  advice?: {
+    kind: string
+    chance: string
+    urgency: string
+    why: string[]
+    nextAction: string
+    changesWhen: string
+  }
+  tested?: {
+    code: string
+    verdict: string
+    spend: number | null
+    leads: number
+    intakes: number | null
+    clients: number | null
+    costPerClient: number | null
+    filmDay?: string | null
+    hook: string
+    body: string
+    live: boolean
+  }[]
+  items?: {
+    name: string
+    filmDay: string
+    av: string
+    potential?: string
+    why?: string
+    kind: string
+  }[]
   combos?: { filmDay: string; hook: string; body: string; why: string }[]
-  filmDayStats?: { name: string; hooks: number; bodies: number; edited: number; tested: number; winners: number; clients: number | null }[]
+  filmDayStats?: {
+    name: string
+    hooks: number
+    bodies: number
+    edited: number
+    tested: number
+    winners: number
+    clients: number | null
+  }[]
   lastFilmDay?: string | null
 }
 
@@ -228,17 +262,29 @@ async function contextOf(slug: string) {
   const klantId = klanten[0]?.id ?? null
   const [scripts, own, all, filmdagen, tests] = await Promise.all([
     klantId
-      ? ds.list(aiScripts).where((q) => q.klant.is(klantId)).limit(30)
+      ? ds
+          .list(aiScripts)
+          .where((q) => q.klant.is(klantId))
+          .limit(30)
       : Promise.resolve({ records: [] }),
     klantId
-      ? ds.list(aiLearnings).where((q) => q.klant.is(klantId)).limit(40)
+      ? ds
+          .list(aiLearnings)
+          .where((q) => q.klant.is(klantId))
+          .limit(40)
       : Promise.resolve({ records: [] }),
     ds.list(aiLearnings).limit(150),
     klantId
-      ? ds.list(aiFilmdagen).where((q) => q.klant.is(klantId)).limit(20)
+      ? ds
+          .list(aiFilmdagen)
+          .where((q) => q.klant.is(klantId))
+          .limit(20)
       : Promise.resolve({ records: [] }),
     klantId
-      ? ds.list(aiTests).where((q) => q.klant.is(klantId)).limit(30)
+      ? ds
+          .list(aiTests)
+          .where((q) => q.klant.is(klantId))
+          .limit(30)
       : Promise.resolve({ records: [] }),
   ])
   const lbl = (v: Parameters<typeof linksOf>[0]) => {
@@ -274,9 +320,13 @@ async function contextOf(slug: string) {
   const ready = (ci.items ?? []).filter((i) => i.av === 'klaar')
   lines.push(`\nBACKLOG (gemonteerd, ongetest: ${ready.length}):`)
   for (const i of ready.slice(0, 30))
-    lines.push(`- ${i.name} (${i.filmDay}) · kans ${nb(i.potential)} · ${nb(i.why)}`)
+    lines.push(
+      `- ${i.name} (${i.filmDay}) · kans ${nb(i.potential)} · ${nb(i.why)}`,
+    )
   for (const c of ci.combos ?? [])
-    lines.push(`- mogelijke combinatie ${c.hook} ${c.body} (${c.filmDay}): ${c.why}`)
+    lines.push(
+      `- mogelijke combinatie ${c.hook} ${c.body} (${c.filmDay}): ${c.why}`,
+    )
   const raw = (ci.items ?? []).filter((i) => i.av === 'ruw').length
   lines.push(`Losse hook- en bodyclips (nog te monteren): ${raw}`)
   lines.push('\nSCRIPTS:')
@@ -298,19 +348,23 @@ async function contextOf(slug: string) {
     '\nLEARNINGS VAN ANDERE FITLY-KLANTEN (alleen inspiratie, geen garantie):',
   )
   for (const l of others.slice(0, 40))
-    lines.push(
-      `- [${lbl(l.fields.bewijsniveau)}] ${fieldText(l.fields.Titel)}`,
-    )
+    lines.push(`- [${lbl(l.fields.bewijsniveau)}] ${fieldText(l.fields.Titel)}`)
   return { name, text: lines.join('\n') }
 }
 
 function aiFailure(e: unknown): never {
   const status = (e as { status?: number }).status
   if (status === 402)
-    throw new Error('De AI-credits van de workspace zijn op. De eigenaar kan ze aanvullen in Softr.')
+    throw new Error(
+      'De AI-credits van de workspace zijn op. De eigenaar kan ze aanvullen in Softr.',
+    )
   if (status === 429)
-    throw new Error('Te veel AI-verzoeken op dit moment. Probeer het over een minuut opnieuw.')
-  throw e instanceof Error ? e : new Error('De Script-assistent gaf geen antwoord.')
+    throw new Error(
+      'Te veel AI-verzoeken op dit moment. Probeer het over een minuut opnieuw.',
+    )
+  throw e instanceof Error
+    ? e
+    : new Error('De Script-assistent gaf geen antwoord.')
 }
 
 // ── Chat ──
@@ -338,8 +392,13 @@ export const askAssistant = createServerFn({ method: 'POST' })
         system: `${SYSTEM}\n\n${SCRIPT_RULES}\n\nBij de vraag of nieuwe content nodig is: geef één primair advies (eerst backlog testen, nieuwe filmdag plannen, filmdag voorbereiden, voldoende content of onvoldoende data) met kansinschatting, urgentie, korte onderbouwing, eerstvolgende actie en wanneer het advies verandert. Antwoord in platte tekst met korte kopjes en opsommingen; geen tabellen.\n\nCONTEXT VAN DE KLANT:\n${ctx.text}`,
         messages: data.history,
         prompt: data.question,
-        maxOutputTokens: 2500,
+        maxOutputTokens: 8000,
+        reasoning: 'low',
       })
+      if (!answer.text.trim())
+        throw new Error(
+          'De Script-assistent gaf een leeg antwoord. Probeer het opnieuw of stel de vraag korter.',
+        )
       return { text: answer.text }
     } catch (e) {
       aiFailure(e)
@@ -385,7 +444,23 @@ const SCRIPT_SCHEMA = {
     spreker_setting: { type: 'string' },
     broll: { type: 'string' },
   },
-  required: ['naam', 'soort', 'angle', 'doelgroep', 'aanbod', 'doel', 'onderbouwing', 'hypothese', 'variabele', 'hooks', 'body', 'cta', 'opnametips', 'spreker_setting', 'broll'],
+  required: [
+    'naam',
+    'soort',
+    'angle',
+    'doelgroep',
+    'aanbod',
+    'doel',
+    'onderbouwing',
+    'hypothese',
+    'variabele',
+    'hooks',
+    'body',
+    'cta',
+    'opnametips',
+    'spreker_setting',
+    'broll',
+  ],
 }
 
 /** One to three new scripts for the request, as data the user can save to the script library. */
@@ -409,9 +484,12 @@ export const writeScripts = createServerFn({ method: 'POST' })
           properties: { scripts: { type: 'array', items: SCRIPT_SCHEMA } },
           required: ['scripts'],
         },
-        maxOutputTokens: 6000,
+        maxOutputTokens: 12000,
+        reasoning: 'low',
       })
-      const parsed = z.object({ scripts: z.array(ScriptOut) }).safeParse(answer.json)
+      const parsed = z
+        .object({ scripts: z.array(ScriptOut) })
+        .safeParse(answer.json)
       if (!parsed.success)
         return { scripts: [] as AiScript[], text: answer.text }
       return { scripts: parsed.data.scripts, text: null }
@@ -426,7 +504,16 @@ const TestOut = z.object({
   week: z.number().int().min(1).max(4),
   titel: z.string(),
   creative: z.string(),
-  variabele: z.enum(['Hook', 'Body', 'CTA', 'Angle', 'Aanbod', 'Spreker', 'Format', 'Anders']),
+  variabele: z.enum([
+    'Hook',
+    'Body',
+    'CTA',
+    'Angle',
+    'Aanbod',
+    'Spreker',
+    'Format',
+    'Anders',
+  ]),
   hypothese: z.string(),
   waarom: z.string(),
   potentie: z.enum(['Hoog', 'Midden', 'Laag']),
@@ -456,21 +543,48 @@ export const proposeTests = createServerFn({ method: 'POST' })
                   week: { type: 'integer' },
                   titel: { type: 'string' },
                   creative: { type: 'string' },
-                  variabele: { type: 'string', enum: ['Hook', 'Body', 'CTA', 'Angle', 'Aanbod', 'Spreker', 'Format', 'Anders'] },
+                  variabele: {
+                    type: 'string',
+                    enum: [
+                      'Hook',
+                      'Body',
+                      'CTA',
+                      'Angle',
+                      'Aanbod',
+                      'Spreker',
+                      'Format',
+                      'Anders',
+                    ],
+                  },
                   hypothese: { type: 'string' },
                   waarom: { type: 'string' },
-                  potentie: { type: 'string', enum: ['Hoog', 'Midden', 'Laag'] },
+                  potentie: {
+                    type: 'string',
+                    enum: ['Hoog', 'Midden', 'Laag'],
+                  },
                   evaluatiecriterium: { type: 'string' },
                 },
-                required: ['week', 'titel', 'creative', 'variabele', 'hypothese', 'waarom', 'potentie', 'evaluatiecriterium'],
+                required: [
+                  'week',
+                  'titel',
+                  'creative',
+                  'variabele',
+                  'hypothese',
+                  'waarom',
+                  'potentie',
+                  'evaluatiecriterium',
+                ],
               },
             },
           },
           required: ['tests'],
         },
-        maxOutputTokens: 3000,
+        maxOutputTokens: 8000,
+        reasoning: 'low',
       })
-      const parsed = z.object({ tests: z.array(TestOut) }).safeParse(answer.json)
+      const parsed = z
+        .object({ tests: z.array(TestOut) })
+        .safeParse(answer.json)
       if (!parsed.success) return { tests: [] as AiTest[], text: answer.text }
       return { tests: parsed.data.tests, text: null }
     } catch (e) {
@@ -522,9 +636,23 @@ export const proposeFilmday = createServerFn({ method: 'POST' })
             testvolgorde: { type: 'array', items: { type: 'string' } },
             concepten: { type: 'array', items: SCRIPT_SCHEMA },
           },
-          required: ['naam', 'aanleiding', 'doel', 'verdeling', 'aantallen', 'sprekers', 'locaties', 'broll', 'props', 'shotlist', 'testvolgorde', 'concepten'],
+          required: [
+            'naam',
+            'aanleiding',
+            'doel',
+            'verdeling',
+            'aantallen',
+            'sprekers',
+            'locaties',
+            'broll',
+            'props',
+            'shotlist',
+            'testvolgorde',
+            'concepten',
+          ],
         },
-        maxOutputTokens: 8000,
+        maxOutputTokens: 16000,
+        reasoning: 'low',
       })
       const parsed = FilmdayOut.safeParse(answer.json)
       if (!parsed.success) return { proposal: null, text: answer.text }

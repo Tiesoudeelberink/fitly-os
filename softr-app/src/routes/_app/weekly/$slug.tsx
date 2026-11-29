@@ -35,6 +35,7 @@ import { Input } from '#/components/ui/input.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { cn } from '#/lib/utils.ts'
 import { ClientTabs } from '#/components/ClientTabs.tsx'
+import { ContentPulse } from '#/components/content/ContentPulse.tsx'
 import {
   createTaskFromAdvice,
   generateWeekupdate,
@@ -761,6 +762,7 @@ function WeeklyClientPage() {
             ) : null}
           </div>
           <div className="min-w-0 space-y-3">
+            <ContentPulse slug={d.slug} />
             <Card title="Wijzigingen en beslissingen deze week" icon={History}>
               {w.changes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">

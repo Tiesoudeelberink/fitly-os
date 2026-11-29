@@ -207,15 +207,18 @@ export function TestingMatrix({
       </div>
       <div className="flex flex-wrap gap-1.5 text-[10px]">
         {legend.map((l) => (
-          <span key={l} className={cn('rounded border px-1.5 py-0.5', CELL_TONE[l])}>
+          <span
+            key={l}
+            className={cn('rounded border px-1.5 py-0.5', CELL_TONE[l])}
+          >
             {l}
           </span>
         ))}
       </div>
       <p className="text-[11px] text-muted-foreground">
         Eén geteste combinatie bewijst een hook niet los: pas als dezelfde hook
-        met meerdere bodies wint, is de hook zelf sterk. Verander bij voorkeur één
-        variabele tegelijk.
+        met meerdere bodies wint, is de hook zelf sterk. Verander bij voorkeur
+        één variabele tegelijk.
       </p>
     </div>
   )
@@ -223,7 +226,11 @@ export function TestingMatrix({
 
 export type { CellInfo }
 
-const RANGES = { '4': 'Laatste 4 weken', '8': 'Laatste 8 weken', all: 'Hele looptijd' } as const
+const RANGES = {
+  '4': 'Laatste 4 weken',
+  '8': 'Laatste 8 weken',
+  all: 'Hele looptijd',
+} as const
 
 /** A creative's weeks: spend bars with leads, intakes and clients, and the totals of the chosen range. */
 export function CreativeWeeks({ t }: { t: Tested }) {
@@ -238,8 +245,13 @@ export function CreativeWeeks({ t }: { t: Tested }) {
   const shown = range === 'all' ? weeks : weeks.slice(-Number(range))
   const max = Math.max(...shown.map((w) => w[1]), 1)
   const tot = shown.reduce(
-    (a, w) => [a[0] + w[1], a[1] + w[2], a[2] + w[3], a[3] + w[4]],
-    [0, 0, 0, 0],
+    (a, w) => ({
+      spend: a.spend + w[1],
+      leads: a.leads + w[2],
+      intakes: a.intakes + w[3],
+      clients: a.clients + w[4],
+    }),
+    { spend: 0, leads: 0, intakes: 0, clients: 0 },
   )
   return (
     <div className="space-y-2">
@@ -262,11 +274,16 @@ export function CreativeWeeks({ t }: { t: Tested }) {
       </div>
       <div className="grid grid-cols-5 gap-1 text-center text-xs">
         {[
-          ['Spend', eur(Math.round(tot[0] * 100) / 100)],
-          ['Leads', num(tot[1])],
-          ['Intakes', num(tot[2])],
-          ['Klanten', num(tot[3])],
-          ['€/klant', tot[3] ? eur(Math.round((tot[0] / tot[3]) * 100) / 100) : 'N/B'],
+          ['Spend', eur(Math.round(tot.spend * 100) / 100)],
+          ['Leads', num(tot.leads)],
+          ['Intakes', num(tot.intakes)],
+          ['Klanten', num(tot.clients)],
+          [
+            '€/klant',
+            tot.clients
+              ? eur(Math.round((tot.spend / tot.clients) * 100) / 100)
+              : 'N/B',
+          ],
         ].map(([l, v]) => (
           <div key={l} className="rounded-lg bg-unknown-soft py-1">
             <p className="font-semibold tabular-nums">{v}</p>
@@ -287,8 +304,13 @@ export function CreativeWeeks({ t }: { t: Tested }) {
               </span>
             ) : null}
             <div
-              className={cn('w-full rounded-t', w[4] > 0 ? 'bg-positive/70' : 'bg-ai/40')}
-              style={{ height: `${Math.max(4, Math.round((w[1] / max) * 80))}px` }}
+              className={cn(
+                'w-full rounded-t',
+                w[4] > 0 ? 'bg-positive/70' : 'bg-ai/40',
+              )}
+              style={{
+                height: `${Math.max(4, Math.round((w[1] / max) * 80))}px`,
+              }}
             />
           </div>
         ))}

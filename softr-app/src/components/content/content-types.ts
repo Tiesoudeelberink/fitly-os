@@ -26,6 +26,10 @@ export type Tested = {
   filmDay?: string | null
   driveFileId?: string | null
   metaAdIds?: string[]
+  /** "bevestigd": through a confirmed Drive video; "advertentienaam": grouped on the ad name only. */
+  attribution?: string
+  /** Per Monday week: [monday, spend, Meta leads, intakes, clients] (clients by lead week). */
+  weeks?: [string, number, number, number, number][] | null
 }
 
 export type Item = {

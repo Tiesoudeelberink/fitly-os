@@ -76,6 +76,13 @@ import {
   TestForm,
 } from '#/components/content/ContentForms.tsx'
 import type { TestDraft } from '#/components/content/ContentForms.tsx'
+import { ScriptAssistant } from '#/components/content/ScriptAssistant.tsx'
+import {
+  AttributionChip,
+  CreativeWeeks,
+  HallOfFame,
+  TestingMatrix,
+} from '#/components/content/Performance.tsx'
 
 /**
  * Content & Scripts of one client. Figures (what was filmed, what ran, what it brought) come from the FITLY OS
@@ -103,6 +110,7 @@ const TABS = {
   testplan: 'Testplan',
   scripts: 'Scripts',
   learnings: 'Learnings',
+  assistent: 'Script-assistent',
 } as const
 type Tab = keyof typeof TABS
 type Search = { tab?: Tab }
@@ -363,6 +371,9 @@ function ContentClientPage() {
           setPanel={setPanel}
           canEdit={klantId !== null}
         />
+      ) : null}
+      {tab === 'assistent' ? (
+        <ScriptAssistant slug={slug} klantId={klantId} ci={ci} today={today} />
       ) : null}
 
       <Sheet open={panel !== null} onOpenChange={(o) => (o ? null : close())}>
@@ -1121,119 +1132,143 @@ function Creatives({
   const [showAll, setShowAll] = useState(false)
   const tested = showAll ? ci.tested : ci.tested.slice(0, 12)
   return (
-    <Section
-      title="Creative performance"
-      icon={Trophy}
-      action={
-        <span className="text-muted-foreground">
-          gesorteerd op klanten · totaal t/m {date(dataEnd)}
-        </span>
-      }
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-xs [&_td]:pr-3 [&_th]:pr-3">
-          <thead className="text-left whitespace-nowrap text-muted-foreground">
-            <tr>
-              <th className="py-1">Creative</th>
-              <th className="py-1 text-right">Ads</th>
-              <th className="py-1 text-right">Dagen</th>
-              <th className="py-1 text-right">Spend</th>
-              <th className="py-1 text-right">Leads</th>
-              <th className="py-1 text-right">CPL</th>
-              <th className="py-1 text-right">Intakes</th>
-              <th className="py-1 text-right">Klanten</th>
-              <th className="py-1 text-right">€ per klant</th>
-              <th className="py-1">Status</th>
-              <th className="py-1">Oordeel</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tested.map((t) => (
-              <tr
-                key={t.code}
-                className="cursor-pointer border-t hover:bg-muted/50"
-                onClick={() => setPanel({ kind: 'creative', t })}
-              >
-                <td className="py-1.5">
-                  <span className="flex items-center gap-2">
-                    <span className="size-8 shrink-0 overflow-hidden rounded-md bg-unknown-soft">
-                      {t.thumb ? (
-                        <img
-                          src={t.thumb}
-                          alt=""
-                          className="size-full object-cover"
-                        />
-                      ) : null}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block font-semibold">{t.code}</span>
-                      {t.ads > 1 ? (
-                        <span className="block text-[10px] text-muted-foreground">
-                          {t.ads} advertenties samengeteld
-                        </span>
-                      ) : null}
-                    </span>
-                  </span>
-                </td>
-                <td className="text-right tabular-nums">{t.ads}</td>
-                <td className="text-right tabular-nums">{num(t.daysLive)}</td>
-                <td className="text-right tabular-nums">{eur(t.spend)}</td>
-                <td className="text-right tabular-nums">{t.leads}</td>
-                <td className="text-right tabular-nums">{eur(t.cpl)}</td>
-                <td className="text-right tabular-nums">{num(t.intakes)}</td>
-                <td className="text-right font-semibold tabular-nums">
-                  {num(t.clients)}
-                </td>
-                <td className="text-right tabular-nums">
-                  {eur(t.costPerClient)}
-                </td>
-                <td>
-                  <Chip
-                    tone={
-                      t.live
-                        ? 'border-positive/25 bg-positive-soft text-positive'
-                        : undefined
-                    }
-                  >
-                    {t.live ? 'Live' : 'Uit'}
-                  </Chip>
-                </td>
-                <td className="whitespace-nowrap">
-                  <Chip tone={VERDICT_TONE[t.verdict]}>{t.verdict}</Chip>
-                  {t.lowCplFewClients ? (
-                    <span className="ml-1">
-                      <Chip
-                        tone="border-warning/30 bg-warning-soft text-warning-strong"
-                        title="Goedkope leads, maar relatief weinig klanten"
-                      >
-                        Lage CPL ≠ klanten
-                      </Chip>
-                    </span>
-                  ) : null}
-                </td>
+    <div className="space-y-3">
+      <Section title="Creative Hall of Fame" icon={Trophy}>
+        <HallOfFame ci={ci} onOpen={(t) => setPanel({ kind: 'creative', t })} />
+      </Section>
+      <Section title="Creative Testing Matrix" icon={Layers}>
+        <TestingMatrix
+          ci={ci}
+          onOpen={(t) => setPanel({ kind: 'creative', t })}
+          onPick={(c) =>
+            setPanel({
+              kind: 'testNew',
+              draft: {
+                titel:
+                  c.status === 'Gemonteerd, ongetest'
+                    ? `${c.hook} ${c.body} (${c.filmDay}) testen`
+                    : `Monteren en testen: ${c.hook} met ${c.body} (${c.filmDay})`,
+                creative: `${c.hook} ${c.body}`,
+                hypothese: `Combinatie ${c.hook} met ${c.body} is nog niet getest (${c.status.toLowerCase()}).`,
+              },
+            })
+          }
+        />
+      </Section>
+      <Section
+        title="Creative performance"
+        icon={Trophy}
+        action={
+          <span className="text-muted-foreground">
+            gesorteerd op klanten · totaal t/m {date(dataEnd)}
+          </span>
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-xs [&_td]:pr-3 [&_th]:pr-3">
+            <thead className="text-left whitespace-nowrap text-muted-foreground">
+              <tr>
+                <th className="py-1">Creative</th>
+                <th className="py-1 text-right">Ads</th>
+                <th className="py-1 text-right">Dagen</th>
+                <th className="py-1 text-right">Spend</th>
+                <th className="py-1 text-right">Leads</th>
+                <th className="py-1 text-right">CPL</th>
+                <th className="py-1 text-right">Intakes</th>
+                <th className="py-1 text-right">Klanten</th>
+                <th className="py-1 text-right">€ per klant</th>
+                <th className="py-1">Status</th>
+                <th className="py-1">Oordeel</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {ci.tested.length > 12 ? (
-        <button
-          type="button"
-          onClick={() => setShowAll(!showAll)}
-          className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ChevronDown className={cn('size-3.5', showAll && 'rotate-180')} />{' '}
-          {showAll ? 'Minder tonen' : `Alle ${ci.tested.length} tonen`}
-        </button>
-      ) : null}
-      <p className="mt-2 text-[11px] text-muted-foreground">
-        Klik op een creative voor details. Oordeel: eerst op gewonnen klanten,
-        dan op kosten per klant. Onder €{ci.settings.minSpend} spend of{' '}
-        {ci.settings.minDays} dagen live: te weinig data of te vroeg. Geen
-        klanten is pas een verliezer na 4 weken live. Klanten via het Meta-ad-ID
-        van de lead.
-      </p>
-    </Section>
+            </thead>
+            <tbody>
+              {tested.map((t) => (
+                <tr
+                  key={t.code}
+                  className="cursor-pointer border-t hover:bg-muted/50"
+                  onClick={() => setPanel({ kind: 'creative', t })}
+                >
+                  <td className="py-1.5">
+                    <span className="flex items-center gap-2">
+                      <span className="size-8 shrink-0 overflow-hidden rounded-md bg-unknown-soft">
+                        {t.thumb ? (
+                          <img
+                            src={t.thumb}
+                            alt=""
+                            className="size-full object-cover"
+                          />
+                        ) : null}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-semibold">{t.code}</span>
+                        {t.ads > 1 ? (
+                          <span className="block text-[10px] text-muted-foreground">
+                            {t.ads} advertenties samengeteld
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="text-right tabular-nums">{t.ads}</td>
+                  <td className="text-right tabular-nums">{num(t.daysLive)}</td>
+                  <td className="text-right tabular-nums">{eur(t.spend)}</td>
+                  <td className="text-right tabular-nums">{t.leads}</td>
+                  <td className="text-right tabular-nums">{eur(t.cpl)}</td>
+                  <td className="text-right tabular-nums">{num(t.intakes)}</td>
+                  <td className="text-right font-semibold tabular-nums">
+                    {num(t.clients)}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {eur(t.costPerClient)}
+                  </td>
+                  <td>
+                    <Chip
+                      tone={
+                        t.live
+                          ? 'border-positive/25 bg-positive-soft text-positive'
+                          : undefined
+                      }
+                    >
+                      {t.live ? 'Live' : 'Uit'}
+                    </Chip>
+                  </td>
+                  <td className="whitespace-nowrap">
+                    <Chip tone={VERDICT_TONE[t.verdict]}>{t.verdict}</Chip>
+                    {t.lowCplFewClients ? (
+                      <span className="ml-1">
+                        <Chip
+                          tone="border-warning/30 bg-warning-soft text-warning-strong"
+                          title="Goedkope leads, maar relatief weinig klanten"
+                        >
+                          Lage CPL ≠ klanten
+                        </Chip>
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {ci.tested.length > 12 ? (
+          <button
+            type="button"
+            onClick={() => setShowAll(!showAll)}
+            className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ChevronDown className={cn('size-3.5', showAll && 'rotate-180')} />{' '}
+            {showAll ? 'Minder tonen' : `Alle ${ci.tested.length} tonen`}
+          </button>
+        ) : null}
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Klik op een creative voor details. Oordeel: eerst op gewonnen klanten,
+          dan op kosten per klant. Onder €{ci.settings.minSpend} spend of{' '}
+          {ci.settings.minDays} dagen live: te weinig data of te vroeg. Geen
+          klanten is pas een verliezer na 4 weken live. Klanten via het
+          Meta-ad-ID van de lead.
+        </p>
+      </Section>
+    </div>
   )
 }
 
@@ -1292,6 +1327,7 @@ function CreativeDetail({
         <div className="min-w-0 space-y-1 text-sm">
           <p>
             <Chip tone={VERDICT_TONE[t.verdict]}>{t.verdict}</Chip>{' '}
+            <AttributionChip t={t} />{' '}
             <Chip
               tone={
                 t.live
@@ -1369,9 +1405,12 @@ function CreativeDetail({
       </div>
       <p className="text-[11px] text-muted-foreground">
         Lead → intake → klant per lead via het Meta-ad-ID, totaal over de
-        looptijd ({num(t.daysLive)} dagen). Grafieken per periode volgen in fase
-        3.
+        looptijd ({num(t.daysLive)} dagen).
       </p>
+      <div>
+        <p className="mb-1 text-sm font-semibold">Per week</p>
+        <CreativeWeeks t={t} />
+      </div>
       <div>
         <p className="mb-1 text-sm font-semibold">
           Meta-advertenties ({t.ads})
@@ -2014,7 +2053,30 @@ function TestDetail({
   const status = (s: keyof typeof TEST_STATUS) =>
     void setTestStatus({ data: { id: t.id, status: s } })
       .then(async () => {
-        setMsg(`Status: ${s}.`)
+        // Approval is the go-ahead: the work and the evaluation become tasks for the team.
+        if (s === 'Goedgekeurd') {
+          await createTaskFromAdvice({
+            data: {
+              slug,
+              title: `Test klaarzetten: ${t.title}`.slice(0, 200),
+              details: `${t.hypothesis}\nVariabele: ${t.variable ?? 'N/B'} · creative: ${t.creative || 'N/B'}\nNiets gaat automatisch live in Meta.`,
+              deadline: t.start?.slice(0, 10) ?? null,
+            },
+          })
+          await createTaskFromAdvice({
+            data: {
+              slug,
+              title: `Test evalueren: ${t.title}`.slice(0, 200),
+              details: `Evaluatiecriterium: ${t.criterion || 'N/B'}\nRond af in Content & Scripts › Testplan; de learning wordt opgeslagen.`,
+              deadline: t.evaluationDate?.slice(0, 10) ?? null,
+            },
+          })
+        }
+        setMsg(
+          s === 'Goedgekeurd'
+            ? 'Goedgekeurd: taken voor klaarzetten en evalueren staan in Taken.'
+            : `Status: ${s}.`,
+        )
         await router.invalidate()
       })
       .catch((e: unknown) =>
