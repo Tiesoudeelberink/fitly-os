@@ -259,3 +259,15 @@ Tests: +2 schema-tests voor de datadekking.
 - **Balans:** 81 bestanden (Filmdag 1 05-08, Filmdag 2 29-09), 17 geteste creatives, winnaars V7 B1 (10 klanten), V1 B1, V3 B1. Advies: eerst backlog testen; V7 is alleen met B1 getest terwijl B2/B3 gefilmd zijn.
 - **Ontbreekt:** balans_studio_content.json en afbeelding 1–2 niet ontvangen; video↔ad-koppelingen niet bevestigd.
 - **Volgt:** fase 2 contentbeheer, 3 performance-integratie, 4 AI/Script-assistent, 5 operations.
+
+## Content & Scripts – fase 2: contentbeheer (29-11-2026, pilot Balans)
+- **Video ↔ advertentie:** 18 koppelingen voor Balans bevestigd (via naam, map en datum in Meta; Meta alleen gelezen). Elke bevestigde Drive-video is één creative per filmdag ("H3 B1" bestaat op beide filmdagen).
+- **Export (`lib/content-intel.ts`):**
+  - per bestand: soort (gemonteerd, losse hook/bodyclip, one take), getest of niet, kans met reden;
+  - hooks × bodies per filmdag (status per combinatie), mogelijke nieuwe combinaties (winnende hook + gefilmde body zonder montage), cijfers per filmdag;
+  - backlog = alleen gemonteerde, ongeteste video's (30); losse clips (37) en mogelijke combinaties (5) apart, geen dubbeltelling.
+  - Content staat in een eigen Softr-veld (Klantdashboards.Content, ≤64 kB), los van het dashboard.
+- **Softr-tabellen:** Filmdagen, Testplan, Backlogstatus, Scriptversies; Content (scripts) uitgebreid met filmdag, versie, CTA, aanbod, doelgroep, hypothese, auteur en de volledige levenscyclus; Learnings met bewijslabels Bevestigd/Aannemelijk/Voorlopig/Onbewezen/Weerlegd, historie en laatste evaluatie.
+- **Softr-pagina `/content-scripts/$slug`** met tabbladen Overzicht, Filmdagen, Creatives, Backlog, Testplan, Scripts, Learnings; zijpanelen voor filmdag, creative, script, test en learning. Opslaan, versies, dupliceren, exporteren, archiveren, testplan, evalueren → learning, taken.
+- **Balans ingevoerd:** Filmdag 1 en 2 (Filmdag 2 met locatie, sprekers, aanbod en doelgroep uit het scriptdocument), 3 scripts gekoppeld aan Filmdag 2.
+- **Volgt:** fase 3 performance (grafieken per periode, Hall of Fame, matrix als eigen weergave), fase 4 AI Script-assistent.

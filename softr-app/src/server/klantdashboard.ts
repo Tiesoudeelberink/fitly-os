@@ -96,6 +96,7 @@ const createRow = defineMutation({
     dashboard: 'uZ52Z',
     dashboard2: 'Sv3gu',
     dashboard3: 'l60ip',
+    content: 'X1ces',
   },
   permissions: {
     userGroupTypes: ['LOGGED_IN_USERS'],
@@ -116,6 +117,7 @@ const updateRow = defineMutation({
     dashboard: 'uZ52Z',
     dashboard2: 'Sv3gu',
     dashboard3: 'l60ip',
+    content: 'X1ces',
   },
   permissions: {
     userGroupTypes: ['LOGGED_IN_USERS'],

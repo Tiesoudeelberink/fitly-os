@@ -126,18 +126,25 @@ function contentView(d: ClientDashboard, thumbs: Thumbs) {
       const day = folder?.split("/")[0].trim() ?? null;
       return {
         name: c.name, live: c.live, spend: c.spend, metaLeads: c.metaLeads, intakes: c.intakes, clients: c.clients, startedOn: c.startedOn, thumbAdId: c.thumbAdId, adCount: c.adIds.length,
-        ...(c.linked ? { groupKey: c.key, label: day ? `${c.name} (${day})` : c.name } : {}),
+        metaAdIds: c.metaAdIds,
+        ...(c.linked ? { groupKey: c.key, label: day ? `${c.name} (${day})` : c.name, filmDay: day, driveUrl: c.driveUrl, driveFileId: c.driveFileId } : {}),
       };
     }),
     accountCostPerClient: d.account.costPerClient,
     accountLeadToClient: d.journeys?.clients?.leadToClient ?? null,
   });
+  // Compact for the 64 kB Softr field: Drive links are rebuilt from the file id in the app, empty fields are left out.
+  const AV: Record<string, "getest" | "klaar" | "ruw"> = { "Getest": "getest", "Gemonteerd, klaar voor gebruik": "klaar", "Gefilmd, nog niet gemonteerd": "ruw" };
+  const drop = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== false && v !== undefined)) as Partial<T>;
   return {
     ...ci,
+    items: ci.items.map((i) => drop({ id: i.id, name: i.name, filmDay: i.filmDay, folder: i.folder, kind: i.kind, hook: i.hook, body: i.body, av: AV[i.availability], potential: i.potential, why: i.why, archived: i.archived })),
+    components: ci.components.map((c) => ({ ...c, matrix: c.matrix.map((r) => ({ hook: r.hook, cells: r.cells.map((x) => drop({ body: x.body, status: x.status, clients: x.clients, spend: x.spend === null ? null : r2(x.spend) })) })) })),
     tested: ci.tested.map((t) => ({
       code: t.code, hook: t.hook, body: t.body, ads: t.ads, names: t.names, live: t.live, startedOn: t.startedOn, daysLive: t.daysLive,
       spend: r2(t.spend), leads: t.leads, cpl: r2(t.cpl), intakes: t.intakes, clients: t.clients, costPerClient: r2(t.costPerClient),
       verdict: t.verdict, lowCplFewClients: t.lowCplFewClients, thumb: t.thumbAdId ? thumbs.get(t.thumbAdId) ?? null : null,
+      filmDay: t.filmDay, driveFileId: t.driveFileId, metaAdIds: t.metaAdIds,
     })),
   };
 }

@@ -144,3 +144,34 @@ console.log("weekly ok");
   assert.match(ci.advice.why[0], /B2/);
 }
 console.log("content intel ok");
+
+// Content items: a confirmed file per film day, raw clips apart from finished videos, matrix and combinations.
+{
+  const { contentIntel, parseClip } = await import("../src/lib/content-intel.ts");
+  assert.deepEqual(parseClip("H7 B1"), { kind: "combo", hook: "H7", body: "B1" });
+  assert.deepEqual(parseClip("Hook 1"), { kind: "hook", hook: "H1", body: null });
+  assert.deepEqual(parseClip("Body 2"), { kind: "body", hook: null, body: "B2" });
+  assert.equal(parseClip("One take 3").kind, "onetake");
+  assert.equal(parseClip("Balans_06_Infrarood_Winter").kind, "video");
+  const asset = (id: string, file: string, folder: string) => ({ id, drive_file_id: `d${id}`, file_name: file, folder_path: folder, drive_url: null, status: null });
+  const ci = contentIntel({
+    assets: [
+      asset("1", "H7 B1.mov", "Filmdag 1 / Body 1"), asset("2", "H11 B1.mov", "Filmdag 1 / Body 1"),
+      asset("3", "H2 B2.mov", "Filmdag 1 / Body 2"), asset("4", "H7.mov", "Filmdag 1 / Hooks en bodys"),
+      asset("5", "Body 2.mov", "Filmdag 1 / Hooks en bodys"), asset("6", "H7 B1.mov", "Filmdag 2 / Body 1"),
+    ],
+    shootDays: [{ id: "s1", shoot_date: "2026-08-05", notes: null, drive_folder_url: null }, { id: "s2", shoot_date: "2026-09-29", notes: null, drive_folder_url: null }],
+    links: [{ asset_id: "1", match_status: "bevestigd" }],
+    creatives: [{ name: "H7 B1", live: false, spend: 380, metaLeads: 47, intakes: 10, clients: 10, startedOn: "2026-08-21", thumbAdId: null,
+      groupKey: "a1", label: "H7 B1 (Filmdag 1)", filmDay: "Filmdag 1", driveFileId: "d1", adCount: 2 }],
+    dataEnd: "2026-11-27", accountCostPerClient: 73, accountLeadToClient: 0.16,
+  });
+  assert.equal(ci.tested[0].ads, 2, "ads of one file counted by the ads, not by the row");
+  assert.equal(ci.counts.backlogReady, 3, "H11 B1, H2 B2 and the same-named file of film day 2; raw clips not counted");
+  assert.equal(ci.counts.rawClips, 2);
+  assert.equal(ci.items.find((i) => i.name === "H11 B1")?.potential, "Hoog", "same body as the winner, new hook");
+  assert.equal(ci.items.filter((i) => i.tested).length, 1, "the film day 2 file with the same name is not tested");
+  assert.deepEqual(ci.combos.map((c) => `${c.hook} ${c.body}`), ["H7 B2"], "winning hook + filmed body without a finished video");
+  assert.equal(ci.components[0].matrix.find((r) => r.hook === "H7")?.cells.find((c) => c.body === "B1")?.status, "Winnaar");
+}
+console.log("content items ok");
