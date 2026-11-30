@@ -287,3 +287,12 @@ Tests: +2 schema-tests voor de datadekking.
 - **Taken:** alleen goedgekeurde voorstellen naar Taken (met toewijzing en deadline), dubbele titels worden overgeslagen; klantacties krijgen "[Klant]".
 - **Getest met Balans:** Basic week 14 met spraakmemo (cijfers €67,95 / 5 / €13,59, taken di 1-12 live en do 3-12 evalueren); Focus vanuit jullie (4 locatie-intakes zonder uitkomst); bewerken + "maak korter" (nieuwe versie, bewerkte blijft); Plus week 13 (3 intakes, €37,06 per boeking, 3 nieuwe klanten); goedkeuren → verstuurd → wijzigen geweigerd; taak toevoegen + dubbele taak geweigerd. Testrecords van week 13 en testtaken zijn verwijderd; week 14 v1–v3 zijn echte concepten.
 - **Kalender:** "Proefsessie | Balans Studio" bevestigd als directe campagneroute (migratie 0029).
+
+## Performance Overview – proefperiode Live Performance (30-11-2026, alleen Balans)
+Op verzoek van Ties: eerst beveiliging en delen regelen, daarom alleen Balans Studio met echte data.
+- Nieuwe pagina `/performance` (Softr): één tabel met alle accounts, zoals Meta Ads Manager. Filters op media buyer, periode (vorige week, 14 dagen, 30 dagen, sinds start) en zoeken. KPI-balk met verschil t.o.v. vorige periode, Daily Action Radar (Actie nodig, Klantactie nodig, Evalueren, Gezond, Onvoldoende data) als klikbaar filter, sorteerbare kolommen, vaste accountkolom, totaalrij, kolomweergaven (Performance, Marketing, Lead Follow-up, Intake, Sales) en een eigen weergave die per apparaat bewaard wordt. Een actie opent de onderbouwing (waarom, onderliggende data, verantwoordelijke, evaluatiedatum).
+- Echte data: alleen `balans-studio-oisterwijk` (`TRIAL_SLUGS` in `src/server/performance.ts`), uit de bestaande Klantdashboards-export. Geen ClickUp, geen GHL of Meta van andere klanten gelezen. Media buyer Balans = Ties (vast in code tot ClickUp gekoppeld is).
+- 4 voorbeeldaccounts (`src/lib/demo-accounts.ts`, "VOORBEELDDATA – NIET ECHT"): overal gelabeld "Voorbeeld", grijs, niet klikbaar, tellen nooit mee in KPI's of totaalrij. Weghalen = bestand en import verwijderen.
+- CPM, CTR, frequentie en actieve ads voor Balans: N/B (zitten nog niet in de export).
+- `/weekupdates`: overzicht van de weekupdate-status, in de proefperiode alleen Balans. Navigatie: "Performance Overview", "Client Intelligence" (was Weekly), "Weekupdates".
+- Nog niet gebouwd: Historical Performance en Coaching & Improvements (masterprompt 4 stopte bij sectie 12).
