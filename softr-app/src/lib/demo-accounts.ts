@@ -157,3 +157,32 @@ export function demoRows(period: DemoPeriod): DemoRow[] {
     }
   })
 }
+
+type DemoWeek = { n: number; since: string; until: string; complete: boolean }
+
+/** Made-up weekly history on the same week grid as the real account, with a fixed (not random) wobble. */
+export function demoHistory(weeks: DemoWeek[]) {
+  return BASE.map((b, i) => ({
+    id: b.id,
+    name: b.name,
+    buyer: b.buyer,
+    weeks: weeks.map((w) => {
+      const f = 1 + 0.3 * Math.sin(w.n * 0.9 + i * 1.7)
+      const ramp = Math.min(1, 0.55 + w.n * 0.08)
+      const leads = Math.max(0, Math.round(b.leads * f * ramp))
+      return {
+        ...w,
+        spend:
+          Math.round(b.spend * ramp * (1 + 0.1 * Math.cos(w.n + i)) * 100) /
+          100,
+        leads,
+        locBookings: Math.min(leads, Math.round(b.locBookings * f)),
+        clients: Math.min(leads, Math.round(b.clients * f * ramp)),
+        signed: Math.round(b.clients * (1 + 0.4 * Math.sin(w.n * 1.3 + i))),
+        signedValue: Math.round(
+          b.dealValue * (1 + 0.4 * Math.sin(w.n * 1.3 + i)),
+        ),
+      }
+    }),
+  }))
+}

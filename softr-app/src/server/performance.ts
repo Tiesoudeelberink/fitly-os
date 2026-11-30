@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { defineQuery } from '@softr/sdk'
 import { ds } from '@softr/sdk/server'
-import { demoRows } from '#/lib/demo-accounts.ts'
+import { demoHistory, demoRows } from '#/lib/demo-accounts.ts'
 
 /**
  * Performance Overview – Live Performance. One row per account with the same columns for every account.
@@ -87,17 +87,18 @@ type Kpi = {
   metaLeads: N
   locIntakes?: N
   clients: N
-  spendChange?: N
-  leadsChange?: N
+  revenue?: N
   locIntakesChange?: N
-  clientsChange?: N
 }
+type Meta = { cpm: N; ctr: N; frequency: N; adsWithSpend: number } | null
 type Period0 = {
   key: string
   since: string | null
   until: string
   kpi: Kpi
-  followUp?: { callRate: N; medianFirstCallMinutes: N; calledLeads?: number }
+  meta?: Meta
+  prev?: { spend: N; metaLeads: N; clients: N } | null
+  followUp?: { callRate: N; medianFirstCallMinutes: N } | null
   decision?: {
     decision: string
     label: string
@@ -106,22 +107,23 @@ type Period0 = {
     actions: { title: string; why: string; evaluateOn: string | null }[]
   }
 }
+type Week = {
+  n: number
+  since: string
+  until: string
+  complete: boolean
+  spend: N
+  metaLeads: N
+  activity: { won: number; dealValue: N }
+  cohort: { leads: number; locIntakes: number; clients: number }
+}
 type Doc = {
   name: string
   type: string | null
   dataEnd: string | null
   periods: Period0[]
-  weekly?: {
-    weeks: {
-      n: number
-      since: string
-      until: string
-      complete: boolean
-      spend: N
-      metaLeads: N
-      activity: { locBooked: number; won: number; dealValue: N }
-    }[]
-  } | null
+  lastWeek?: Period0 | null
+  weekly?: { weeks: Week[] } | null
 }
 
 const before = (v: N, change: N | undefined) =>
@@ -138,86 +140,81 @@ function category(d: Period0['decision']): Category {
   return 'Actie nodig'
 }
 
+const BASIS_NOTE =
+  'Cohort: locatieboekingen, nieuwe klanten en dealwaarde uit de leads van deze periode (kunnen nog groeien). Gebeld en eerste belpoging: leads van deze periode. CPM, CTR en frequentie: Meta, frequentie = gemiddelde dagfrequentie.'
+
 function balansRow(
   slug: string,
   doc: Doc,
   period: Period,
 ): { row: Row; since: string | null; until: string | null } {
   const key =
-    period === 'vorige_week' ? '7d' : period === 'start' ? 'lifetime' : period
-  const p = doc.periods.find((x) => x.key === key)
-  const p14 = doc.periods.find((x) => x.key === '14d')
+    period === 'start'
+      ? 'lifetime'
+      : period === '14d' || period === '30d'
+        ? period
+        : null
+  const p = key
+    ? doc.periods.find((x) => x.key === key)
+    : (doc.lastWeek ?? undefined)
   const decision = p?.decision
   const action = decision?.actions[0]
-  const base = {
-    id: slug,
-    slug,
-    name: doc.name,
-    demo: false,
-    buyer: BUYER[slug] ?? null,
-    type: doc.type,
-    category: category(decision),
-    callRate: p14?.followUp?.callRate ?? null,
-    medianFirstCallMin: p14?.followUp?.medianFirstCallMinutes ?? null,
-    cpm: null,
-    ctr: null,
-    frequency: null,
-    activeAds: null,
-    action:
-      decision?.decision === 'behouden'
-        ? 'Geen actie nodig'
-        : (action?.title ?? 'N/B'),
-    why: action?.why ?? 'Geen beslisregel van toepassing.',
-    facts: decision?.facts ?? [],
-    evaluateOn: action?.evaluateOn ?? null,
-  }
-  if (period === 'vorige_week') {
-    // The last complete Monday–Sunday week; bookings and clients made in that week.
-    const weeks = (doc.weekly?.weeks ?? []).filter((w) => w.complete)
-    const w = weeks.at(-1)
-    const prev = weeks.at(-2)
-    return {
-      since: w?.since ?? null,
-      until: w?.until ?? null,
-      row: {
-        ...base,
-        spend: w?.spend ?? null,
-        leads: w?.metaLeads ?? null,
-        locBookings: w ? w.activity.locBooked : null,
-        clients: w ? w.activity.won : null,
-        dealValue: w?.activity.dealValue ?? null,
-        prev: {
-          spend: prev?.spend ?? null,
-          leads: prev?.metaLeads ?? null,
-          locBookings: prev ? prev.activity.locBooked : null,
-          clients: prev ? prev.activity.won : null,
-        },
-        basisNote:
-          'Kalenderweek ma–zo: boekingen en klanten die in die week zijn gemaakt. Belpercentage: afgelopen 14 dagen.',
-      },
-    }
-  }
   const k = p?.kpi
+  const m = p?.meta ?? null
   return {
     since: p?.since ?? null,
     until: p?.until ?? null,
     row: {
-      ...base,
+      id: slug,
+      slug,
+      name: doc.name,
+      demo: false,
+      buyer: BUYER[slug] ?? null,
+      type: doc.type,
+      category: category(decision),
       spend: k?.spend ?? null,
       leads: k?.metaLeads ?? null,
       locBookings: k?.locIntakes ?? null,
       clients: k?.clients ?? null,
-      dealValue: null,
+      callRate: p?.followUp?.callRate ?? null,
+      medianFirstCallMin: p?.followUp?.medianFirstCallMinutes ?? null,
+      cpm: m?.cpm ?? null,
+      ctr: m?.ctr ?? null,
+      frequency: m?.frequency ?? null,
+      activeAds: m ? m.adsWithSpend : null,
+      dealValue: k?.revenue ?? null,
       prev: {
-        spend: before(k?.spend ?? null, k?.spendChange),
-        leads: before(k?.metaLeads ?? null, k?.leadsChange),
+        spend: p?.prev?.spend ?? null,
+        leads: p?.prev?.metaLeads ?? null,
         locBookings: before(k?.locIntakes ?? null, k?.locIntakesChange),
-        clients: before(k?.clients ?? null, k?.clientsChange),
+        clients: p?.prev?.clients ?? null,
       },
-      basisNote:
-        'Cohort: locatieboekingen en klanten uit de leads van deze periode (kunnen nog groeien). Belpercentage: afgelopen 14 dagen.',
+      action:
+        decision?.decision === 'behouden'
+          ? 'Geen actie nodig'
+          : (action?.title ?? 'N/B'),
+      why: action?.why ?? 'Geen beslisregel van toepassing.',
+      facts: decision?.facts ?? [],
+      evaluateOn: action?.evaluateOn ?? null,
+      basisNote: BASIS_NOTE,
     },
   }
+}
+
+async function trialDocs() {
+  const { records } = await ds.list(perfDashboards).limit(100)
+  const docs: { slug: string; doc: Doc }[] = []
+  for (const r of records) {
+    const slug = r.fields.slug ?? ''
+    if (!TRIAL_SLUGS.includes(slug) || !r.fields.dashboard) continue
+    docs.push({
+      slug,
+      doc: JSON.parse(
+        `${r.fields.dashboard}${r.fields.dashboard2 ?? ''}${r.fields.dashboard3 ?? ''}`,
+      ) as Doc,
+    })
+  }
+  return docs
 }
 
 export const loadPerformance = createServerFn()
@@ -225,17 +222,11 @@ export const loadPerformance = createServerFn()
     z.object({ period: z.enum(['vorige_week', '14d', '30d', 'start']) }),
   )
   .handler(async ({ data }) => {
-    const { records } = await ds.list(perfDashboards).limit(100)
     const rows: Row[] = []
     let since: string | null = null
     let until: string | null = null
     let dataEnd: string | null = null
-    for (const r of records) {
-      const slug = r.fields.slug ?? ''
-      if (!TRIAL_SLUGS.includes(slug) || !r.fields.dashboard) continue
-      const doc = JSON.parse(
-        `${r.fields.dashboard}${r.fields.dashboard2 ?? ''}${r.fields.dashboard3 ?? ''}`,
-      ) as Doc
+    for (const { slug, doc } of await trialDocs()) {
       const b = balansRow(slug, doc, data.period)
       rows.push(b.row)
       since ??= b.since
@@ -280,3 +271,63 @@ export const loadPerformance = createServerFn()
       rows,
     }
   })
+
+export type HistoryWeek = {
+  n: number
+  since: string
+  until: string
+  complete: boolean
+  spend: N
+  leads: N
+  locBookings: N
+  clients: N
+  signed: N
+  signedValue: N
+}
+export type HistoryAccount = {
+  id: string
+  slug: string | null
+  name: string
+  demo: boolean
+  buyer: string | null
+  weeks: HistoryWeek[]
+}
+
+/** Historical Performance: per account the reporting weeks since the start (Balans) or made-up weeks (Voorbeeld). */
+export const loadHistory = createServerFn().handler(async () => {
+  const accounts: HistoryAccount[] = []
+  let dataEnd: string | null = null
+  for (const { slug, doc } of await trialDocs()) {
+    dataEnd ??= doc.dataEnd
+    accounts.push({
+      id: slug,
+      slug,
+      name: doc.name,
+      demo: false,
+      buyer: BUYER[slug] ?? null,
+      weeks: (doc.weekly?.weeks ?? []).map((w) => ({
+        n: w.n,
+        since: w.since,
+        until: w.until,
+        complete: w.complete,
+        spend: w.spend,
+        leads: w.metaLeads,
+        locBookings: w.cohort.locIntakes,
+        clients: w.cohort.clients,
+        signed: w.activity.won,
+        signedValue: w.activity.dealValue,
+      })),
+    })
+  }
+  const real = accounts[0]?.weeks ?? []
+  for (const d of demoHistory(
+    real.map((w) => ({
+      n: w.n,
+      since: w.since,
+      until: w.until,
+      complete: w.complete,
+    })),
+  ))
+    accounts.push({ ...d, slug: null, demo: true })
+  return { dataEnd, accounts }
+})

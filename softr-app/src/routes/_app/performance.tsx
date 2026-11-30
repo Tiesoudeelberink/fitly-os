@@ -25,7 +25,13 @@ import {
 } from '#/components/ui/sheet.tsx'
 import { OptionSelect } from '#/components/kit/option-select.tsx'
 import { cn } from '#/lib/utils.ts'
-import { CATEGORIES, PERIODS, loadPerformance } from '#/server/performance.ts'
+import { PerformanceHistory } from '#/components/PerformanceHistory.tsx'
+import {
+  CATEGORIES,
+  PERIODS,
+  loadHistory,
+  loadPerformance,
+} from '#/server/performance.ts'
 import type { Category, Period, Row } from '#/server/performance.ts'
 
 /**
@@ -47,6 +53,7 @@ const pageSettings = definePage({
 })
 
 type Search = {
+  tab?: 'live' | 'historie'
   period?: Period
   buyer?: string
   cat?: Category
@@ -58,6 +65,7 @@ type Search = {
 
 export const Route = createFileRoute('/_app/performance')({
   validateSearch: (s: Record<string, unknown>): Search => ({
+    tab: s.tab === 'historie' || s.tab === 'live' ? s.tab : undefined,
     period:
       typeof s.period === 'string' && s.period in PERIODS
         ? (s.period as Period)
@@ -73,10 +81,16 @@ export const Route = createFileRoute('/_app/performance')({
     dir: s.dir === 'asc' || s.dir === 'desc' ? s.dir : undefined,
     view: typeof s.view === 'string' ? s.view : undefined,
   }),
-  loaderDeps: ({ search }) => ({ period: search.period ?? 'vorige_week' }),
+  loaderDeps: ({ search }) => ({
+    period: search.period ?? 'vorige_week',
+    tab: search.tab ?? 'live',
+  }),
   beforeLoad: guardRoute(pageSettings, { forbidden: '/vandaag' }),
   head: pageHead(pageSettings),
-  loader: ({ deps }) => loadPerformance({ data: { period: deps.period } }),
+  loader: async ({ deps }) => ({
+    ...(await loadPerformance({ data: { period: deps.period } })),
+    history: deps.tab === 'historie' ? await loadHistory() : null,
+  }),
   pendingComponent: () => (
     <div className="space-y-3">
       <Skeleton className="h-20 rounded-2xl" />
@@ -154,7 +168,7 @@ const COLS: Col[] = [
   },
   {
     key: 'callRate',
-    label: 'Gebeld (14d)',
+    label: 'Gebeld',
     get: (r) => r.callRate,
     show: (r) => pct(r.callRate),
     tone: (r) =>
@@ -165,14 +179,14 @@ const COLS: Col[] = [
           : r.callRate < 0.6
             ? 'text-destructive font-semibold'
             : '',
-    help: 'Unieke leads met minstens één persoonlijke belpoging, gedeeld door alle leads van de afgelopen 14 dagen.',
+    help: 'Leads van deze periode met minstens één persoonlijke belpoging, gedeeld door alle leads van de periode.',
   },
   {
     key: 'firstCall',
     label: 'Eerste belpoging',
     get: (r) => r.medianFirstCallMin,
     show: (r) => dur(r.medianFirstCallMin),
-    help: 'Mediaan tijd tussen binnenkomst en eerste persoonlijke belpoging (14 dagen).',
+    help: 'Mediaan tijd tussen binnenkomst en eerste persoonlijke belpoging, leads van deze periode.',
   },
   {
     key: 'clients',
@@ -186,7 +200,13 @@ const COLS: Col[] = [
     get: (r) => ratio(r.spend, r.clients),
     show: (r) => eur(ratio(r.spend, r.clients)),
   },
-  { key: 'cpm', label: 'CPM', get: (r) => r.cpm, show: (r) => eur(r.cpm) },
+  {
+    key: 'cpm',
+    label: 'CPM',
+    get: (r) => r.cpm,
+    show: (r) => eur(r.cpm),
+    help: 'Kosten per 1.000 vertoningen (Meta).',
+  },
   {
     key: 'ctr',
     label: 'CTR',
@@ -202,12 +222,14 @@ const COLS: Col[] = [
     get: (r) => r.frequency,
     show: (r) =>
       r.frequency === null ? 'N/B' : r.frequency.toLocaleString('nl-NL'),
+    help: 'Gemiddelde dagfrequentie van Meta, gewogen naar vertoningen. Bereik is niet optelbaar over dagen, dus geen periodefrequentie.',
   },
   {
     key: 'activeAds',
-    label: 'Actieve ads',
+    label: 'Ads met spend',
     get: (r) => r.activeAds,
     show: (r) => int(r.activeAds),
+    help: 'Aantal ads dat in de periode geld heeft uitgegeven.',
   },
   {
     key: 'leadToClient',
@@ -220,6 +242,7 @@ const COLS: Col[] = [
     label: 'Dealwaarde',
     get: (r) => r.dealValue,
     show: (r) => eur(r.dealValue, 0),
+    help: 'Standaard dealwaarde van de nieuwe klanten uit de leads van deze periode. Geen ontvangen omzet.',
   },
 ]
 const PRESETS: Record<string, { label: string; cols: string[] }> = {
@@ -428,6 +451,7 @@ function PerformancePage() {
     leads: sum((r) => r.leads),
     locBookings: sum((r) => r.locBookings),
     clients: sum((r) => r.clients),
+    dealValue: sum((r) => r.dealValue),
     prevSpend: sum((r) => r.prev.spend),
     prevLeads: sum((r) => r.prev.leads),
     prevLoc: sum((r) => r.prev.locBookings),
@@ -510,270 +534,302 @@ function PerformancePage() {
         </span>
       </div>
 
-      <div className="border-b">
-        <span className="-mb-px inline-block border-b-2 border-primary px-3 py-2 text-sm font-semibold">
-          Live Performance
-        </span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <OptionSelect
-          label="Media buyer"
-          value={search.buyer}
-          allLabel="Alle media buyers"
-          options={[
-            ...buyers.map((b) => ({ value: b, label: b })),
-            { value: 'none', label: 'Niet toegewezen' },
-          ]}
-          onChange={(v) => set({ buyer: v })}
-          className="h-9 w-48"
-        />
-        <OptionSelect
-          label="Periode"
-          value={search.period ?? 'vorige_week'}
-          options={Object.entries(PERIODS).map(([value, label]) => ({
-            value,
-            label,
-          }))}
-          onChange={(v) => {
-            if (v && v in PERIODS) set({ period: v as Period })
-          }}
-          className="h-9 w-56"
-        />
-        <span className="text-xs text-muted-foreground">
-          {data.since
-            ? `${nl(data.since)} – ${nl(data.until)}`
-            : `t/m ${nl(data.until)}`}{' '}
-          · data t/m {nl(data.dataEnd)}
-        </span>
-        <div className="relative ml-auto">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-          <Input
-            value={search.q ?? ''}
-            onChange={(e) => set({ q: e.target.value || undefined })}
-            placeholder="Zoeken in accounts…"
-            className="h-9 w-60 pl-8"
-          />
-        </div>
-        <Button variant="outline" size="sm" onClick={() => setPicker(true)}>
-          <Columns3 className="size-4" /> Kolommen
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-        {kpis.map((k) => (
-          <div key={k.label} className="rounded-xl border bg-card px-3 py-2">
-            <p className="text-[11px] text-muted-foreground">{k.label}</p>
-            <p className="text-xl font-bold tabular-nums">{k.v}</p>
-            {k.d}
-          </div>
+      <div className="flex border-b">
+        {(
+          [
+            ['live', 'Live Performance'],
+            ['historie', 'Historical Performance'],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => set({ tab: k === 'live' ? undefined : k })}
+            className={cn(
+              '-mb-px border-b-2 px-3 py-2 text-sm',
+              (search.tab ?? 'live') === k
+                ? 'border-primary font-semibold'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {label}
+          </button>
         ))}
       </div>
-      <p className="-mt-1 text-[11px] text-muted-foreground">
-        KPI&apos;s en totaalrij: alleen echte accounts (voorbeeldaccounts tellen
-        niet mee). Ratio&apos;s uit de totalen, niet gemiddeld per account.
-      </p>
 
-      <section className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-3 py-2">
-        <div className="mr-2">
-          <p className="text-sm font-semibold">Daily Action Radar</p>
-          <p className="text-[11px] text-muted-foreground">
-            Waar moeten we vandaag op focussen?
+      {data.history ? (
+        <PerformanceHistory
+          accounts={data.history.accounts}
+          dataEnd={data.history.dataEnd}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <OptionSelect
+              label="Media buyer"
+              value={search.buyer}
+              allLabel="Alle media buyers"
+              options={[
+                ...buyers.map((b) => ({ value: b, label: b })),
+                { value: 'none', label: 'Niet toegewezen' },
+              ]}
+              onChange={(v) => set({ buyer: v })}
+              className="h-9 w-48"
+            />
+            <OptionSelect
+              label="Periode"
+              value={search.period ?? 'vorige_week'}
+              options={Object.entries(PERIODS).map(([value, label]) => ({
+                value,
+                label,
+              }))}
+              onChange={(v) => {
+                if (v && v in PERIODS) set({ period: v as Period })
+              }}
+              className="h-9 w-56"
+            />
+            <span className="text-xs text-muted-foreground">
+              {data.since
+                ? `${nl(data.since)} – ${nl(data.until)}`
+                : `t/m ${nl(data.until)}`}{' '}
+              · data t/m {nl(data.dataEnd)}
+            </span>
+            <div className="relative ml-auto">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+              <Input
+                value={search.q ?? ''}
+                onChange={(e) => set({ q: e.target.value || undefined })}
+                placeholder="Zoeken in accounts…"
+                className="h-9 w-60 pl-8"
+              />
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setPicker(true)}>
+              <Columns3 className="size-4" /> Kolommen
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+            {kpis.map((k) => (
+              <div
+                key={k.label}
+                className="rounded-xl border bg-card px-3 py-2"
+              >
+                <p className="text-[11px] text-muted-foreground">{k.label}</p>
+                <p className="text-xl font-bold tabular-nums">{k.v}</p>
+                {k.d}
+              </div>
+            ))}
+          </div>
+          <p className="-mt-1 text-[11px] text-muted-foreground">
+            KPI&apos;s en totaalrij: alleen echte accounts (voorbeeldaccounts
+            tellen niet mee). Ratio&apos;s uit de totalen, niet gemiddeld per
+            account.
           </p>
-        </div>
-        {CATEGORIES.map((c) => {
-          const n = inScope.filter((r) => r.category === c).length
-          const T = CAT_TONE[c]
-          return (
-            <button
-              key={c}
-              type="button"
-              onClick={() => set({ cat: search.cat === c ? undefined : c })}
-              className={cn(
-                'flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left',
-                T.box,
-                search.cat && search.cat !== c && 'opacity-50',
-              )}
-            >
-              <T.icon className="size-4" />
-              <span className="text-lg font-bold tabular-nums">{n}</span>
-              <span className="text-xs">{c}</span>
-            </button>
-          )
-        })}
-        {search.cat ? (
-          <button
-            type="button"
-            className="text-xs text-muted-foreground hover:underline"
-            onClick={() => set({ cat: undefined })}
-          >
-            Filter wissen
-          </button>
-        ) : null}
-      </section>
 
-      <section className="overflow-hidden rounded-2xl border bg-card">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-sm">
-            <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="sticky left-0 z-10 bg-muted px-3 py-2 whitespace-nowrap shadow-[1px_0_0_var(--border)]">
-                  <button
-                    type="button"
-                    onClick={() => sortBy('prio')}
-                    title="Sorteren op status"
-                  >
-                    Status {sortIcon('prio')}
-                  </button>
-                  <span className="mx-1.5 text-muted-foreground/50">·</span>
-                  <button type="button" onClick={() => sortBy('name')}>
-                    Account {sortIcon('name')}
-                  </button>
-                </th>
-                {cols.map((c) => (
-                  <th
-                    key={c.key}
-                    className={cn(
-                      'px-3 py-2 whitespace-nowrap',
-                      c.key !== 'buyer' && 'text-right',
-                    )}
-                    title={c.help}
-                  >
-                    <button type="button" onClick={() => sortBy(c.key)}>
-                      {c.label} {sortIcon(c.key)}
-                    </button>
-                  </th>
-                ))}
-                <th className="px-3 py-2">Actie</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((r) => (
-                <tr
-                  key={r.id}
+          <section className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-3 py-2">
+            <div className="mr-2">
+              <p className="text-sm font-semibold">Daily Action Radar</p>
+              <p className="text-[11px] text-muted-foreground">
+                Waar moeten we vandaag op focussen?
+              </p>
+            </div>
+            {CATEGORIES.map((c) => {
+              const n = inScope.filter((r) => r.category === c).length
+              const T = CAT_TONE[c]
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => set({ cat: search.cat === c ? undefined : c })}
                   className={cn(
-                    'border-b last:border-0 hover:bg-muted/40',
-                    r.demo && 'text-muted-foreground',
+                    'flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left',
+                    T.box,
+                    search.cat && search.cat !== c && 'opacity-50',
                   )}
                 >
-                  <td className="sticky left-0 z-10 bg-card px-3 py-2 font-medium whitespace-nowrap shadow-[1px_0_0_var(--border)]">
-                    <span
-                      className={cn(
-                        'mr-2 inline-block size-2.5 rounded-full align-middle',
-                        CAT_TONE[r.category].dot,
-                      )}
-                      title={r.category}
-                    />
-                    {r.slug ? (
-                      <Link
-                        to="/weekly/$slug"
-                        params={{ slug: r.slug }}
-                        className="text-ai-strong underline-offset-2 hover:underline"
+                  <T.icon className="size-4" />
+                  <span className="text-lg font-bold tabular-nums">{n}</span>
+                  <span className="text-xs">{c}</span>
+                </button>
+              )
+            })}
+            {search.cat ? (
+              <button
+                type="button"
+                className="text-xs text-muted-foreground hover:underline"
+                onClick={() => set({ cat: undefined })}
+              >
+                Filter wissen
+              </button>
+            ) : null}
+          </section>
+
+          <section className="overflow-hidden rounded-2xl border bg-card">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1100px] text-sm">
+                <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th className="sticky left-0 z-10 bg-muted px-3 py-2 whitespace-nowrap shadow-[1px_0_0_var(--border)]">
+                      <button
+                        type="button"
+                        onClick={() => sortBy('prio')}
+                        title="Sorteren op status"
                       >
-                        {r.name}
-                      </Link>
-                    ) : (
-                      <span title="Voorbeeldaccount: geen echte klant, geen Client Intelligence-pagina">
-                        {r.name}
-                      </span>
-                    )}
-                    {r.demo ? (
-                      <span className="ml-1.5 rounded border px-1 text-[10px]">
-                        Voorbeeld
-                      </span>
-                    ) : null}
-                  </td>
-                  {cols.map((c) => (
-                    <td
-                      key={c.key}
+                        Status {sortIcon('prio')}
+                      </button>
+                      <span className="mx-1.5 text-muted-foreground/50">·</span>
+                      <button type="button" onClick={() => sortBy('name')}>
+                        Account {sortIcon('name')}
+                      </button>
+                    </th>
+                    {cols.map((c) => (
+                      <th
+                        key={c.key}
+                        className={cn(
+                          'px-3 py-2 whitespace-nowrap',
+                          c.key !== 'buyer' && 'text-right',
+                        )}
+                        title={c.help}
+                      >
+                        <button type="button" onClick={() => sortBy(c.key)}>
+                          {c.label} {sortIcon(c.key)}
+                        </button>
+                      </th>
+                    ))}
+                    <th className="px-3 py-2">Actie</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map((r) => (
+                    <tr
+                      key={r.id}
                       className={cn(
-                        'px-3 py-2 whitespace-nowrap tabular-nums',
-                        c.key !== 'buyer' && 'text-right',
-                        c.tone?.(r),
+                        'border-b last:border-0 hover:bg-muted/40',
+                        r.demo && 'text-muted-foreground',
                       )}
                     >
-                      {c.key === 'buyer' ? (
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                          {c.show(r)}
-                        </span>
-                      ) : (
-                        c.show(r)
-                      )}
-                    </td>
+                      <td className="sticky left-0 z-10 max-w-[10rem] overflow-hidden bg-card px-3 py-2 font-medium text-ellipsis whitespace-nowrap shadow-[1px_0_0_var(--border)] sm:max-w-none">
+                        <span
+                          className={cn(
+                            'mr-2 inline-block size-2.5 rounded-full align-middle',
+                            CAT_TONE[r.category].dot,
+                          )}
+                          title={r.category}
+                        />
+                        {r.slug ? (
+                          <Link
+                            to="/weekly/$slug"
+                            params={{ slug: r.slug }}
+                            className="text-ai-strong underline-offset-2 hover:underline"
+                          >
+                            {r.name}
+                          </Link>
+                        ) : (
+                          <span title="Voorbeeldaccount: geen echte klant, geen Client Intelligence-pagina">
+                            {r.name}
+                          </span>
+                        )}
+                        {r.demo ? (
+                          <span className="ml-1.5 rounded border px-1 text-[10px]">
+                            Voorbeeld
+                          </span>
+                        ) : null}
+                      </td>
+                      {cols.map((c) => (
+                        <td
+                          key={c.key}
+                          className={cn(
+                            'px-3 py-2 whitespace-nowrap tabular-nums',
+                            c.key !== 'buyer' && 'text-right',
+                            c.tone?.(r),
+                          )}
+                        >
+                          {c.key === 'buyer' ? (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                              {c.show(r)}
+                            </span>
+                          ) : (
+                            c.show(r)
+                          )}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => setPanel(r)}
+                          className={cn(
+                            'rounded-lg border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+                            CAT_TONE[r.category].box,
+                          )}
+                        >
+                          {r.action} ›
+                        </button>
+                      </td>
+                    </tr>
                   ))}
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => setPanel(r)}
-                      className={cn(
-                        'rounded-lg border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
-                        CAT_TONE[r.category].box,
-                      )}
-                    >
-                      {r.action} ›
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {sorted.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={cols.length + 2}
-                    className="px-3 py-8 text-center text-sm text-muted-foreground"
-                  >
-                    Geen accounts in deze selectie.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-            <tfoot className="border-t bg-muted/40 font-semibold">
-              <tr>
-                <td className="sticky left-0 z-10 bg-muted px-3 py-2 whitespace-nowrap shadow-[1px_0_0_var(--border)]">
-                  Totaal ({real.length} echt account
-                  {real.length === 1 ? '' : 's'})
-                </td>
-                {cols.map((c) => {
-                  const v =
-                    c.key === 'spend'
-                      ? eur(tot.spend)
-                      : c.key === 'leads'
-                        ? int(tot.leads)
-                        : c.key === 'cpl'
-                          ? eur(ratio(tot.spend, tot.leads))
-                          : c.key === 'locBookings'
-                            ? int(tot.locBookings)
-                            : c.key === 'cpb'
-                              ? eur(ratio(tot.spend, tot.locBookings))
-                              : c.key === 'clients'
-                                ? int(tot.clients)
-                                : c.key === 'cpc'
-                                  ? eur(ratio(tot.spend, tot.clients))
-                                  : c.key === 'leadToClient'
-                                    ? pct(ratio(tot.clients, tot.leads))
-                                    : ''
-                  return (
-                    <td
-                      key={c.key}
-                      className={cn(
-                        'px-3 py-2 whitespace-nowrap tabular-nums',
-                        c.key !== 'buyer' && 'text-right',
-                      )}
-                    >
-                      {v}
+                  {sorted.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={cols.length + 2}
+                        className="px-3 py-8 text-center text-sm text-muted-foreground"
+                      >
+                        Geen accounts in deze selectie.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+                <tfoot className="border-t bg-muted/40 font-semibold">
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-muted px-3 py-2 whitespace-nowrap shadow-[1px_0_0_var(--border)]">
+                      Totaal ({real.length} echt account
+                      {real.length === 1 ? '' : 's'})
                     </td>
-                  )
-                })}
-                <td className="px-3 py-2" />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </section>
-      <p className="text-[11px] text-muted-foreground">
-        {real[0]?.basisNote ?? ''} Klik op een accountnaam voor Client
-        Intelligence, op een actie voor de onderbouwing. Kolommen sorteer je
-        door op de kop te klikken.
-      </p>
+                    {cols.map((c) => {
+                      const v =
+                        c.key === 'spend'
+                          ? eur(tot.spend)
+                          : c.key === 'leads'
+                            ? int(tot.leads)
+                            : c.key === 'cpl'
+                              ? eur(ratio(tot.spend, tot.leads))
+                              : c.key === 'locBookings'
+                                ? int(tot.locBookings)
+                                : c.key === 'cpb'
+                                  ? eur(ratio(tot.spend, tot.locBookings))
+                                  : c.key === 'clients'
+                                    ? int(tot.clients)
+                                    : c.key === 'cpc'
+                                      ? eur(ratio(tot.spend, tot.clients))
+                                      : c.key === 'leadToClient'
+                                        ? pct(ratio(tot.clients, tot.leads))
+                                        : c.key === 'dealValue'
+                                          ? eur(tot.dealValue, 0)
+                                          : ''
+                      return (
+                        <td
+                          key={c.key}
+                          className={cn(
+                            'px-3 py-2 whitespace-nowrap tabular-nums',
+                            c.key !== 'buyer' && 'text-right',
+                          )}
+                        >
+                          {v}
+                        </td>
+                      )
+                    })}
+                    <td className="px-3 py-2" />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+          <p className="text-[11px] text-muted-foreground">
+            {real[0]?.basisNote ?? ''} Klik op een accountnaam voor Client
+            Intelligence, op een actie voor de onderbouwing. Kolommen sorteer je
+            door op de kop te klikken.
+          </p>
+        </>
+      )}
 
       <Sheet open={picker} onOpenChange={setPicker}>
         <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[420px]">
