@@ -187,6 +187,11 @@ function periodView(d: ClientDashboard) {
       telIntakesChange: d.prevKnown ? r2(change(d.journeys?.phone?.booked, d.prevJourneys?.phone?.booked)) : null,
       locIntakesChange: d.prevKnown ? r2(change(d.journeys?.location?.booked, d.prevJourneys?.location?.booked)) : null,
     },
+    meta: d.metaPeriod ? {
+      impressions: d.metaPeriod.impressions, clicks: d.metaPeriod.clicks, cpm: r2(d.metaPeriod.cpm),
+      ctr: d.metaPeriod.ctr === null ? null : Math.round(d.metaPeriod.ctr * 10000) / 10000,
+      frequency: r2(d.metaPeriod.frequency), adsWithSpend: d.metaPeriod.adsWithSpend,
+    } : null,
     journeys: journeyView(d),
     prev: d.prevKnown && d.prevWin ? {
       since: d.prevWin.since, until: d.prevWin.until, spend: r2(d.prevK?.spend), metaLeads: d.prev?.meta?.metaLeads ?? null, cpl: r2(d.prevK?.cpl),
@@ -376,7 +381,14 @@ export async function GET(request: Request) {
     const shown = new Set(views.flatMap((v) => v.creatives.map((c) => c.key)));
     for (const key of Object.keys(creativeInfo)) if (!shown.has(key)) delete creativeInfo[key];
     const series = await loadSeries(supabase, dashes.at(-1)!);
-    out.push({ ...common(base, dashes.at(-1)!, thumbs, series), creativeInfo, periods: views });
+    // Performance Overview "Vorige week": the last complete Monday–Sunday week, as a slim period view
+    // (same cohort rules as the other periods). Kept outside `periods` so the dashboard periods stay the same.
+    const end = base.dataEnd && base.dataEnd < base.today ? base.dataEnd : base.today;
+    const dow = new Date(`${end}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+    const lwUntil = addDays(end, dow === 0 ? 0 : -dow);
+    const lw = await getClientDashboard(slug, { periode: "eigen", van: addDays(lwUntil, -6), tot: lwUntil });
+    const lastWeek = lw ? (({ since, until, prevKnown, kpi, meta, prev, followUp, decision }) => ({ key: "vorige_week", since, until, prevKnown, kpi, meta, prev, followUp, decision }))(periodView(lw)) : null;
+    out.push({ ...common(base, dashes.at(-1)!, thumbs, series), creativeInfo, periods: views, lastWeek });
   }
   return Response.json({ generatedAt: new Date().toISOString(), clients: out });
 }

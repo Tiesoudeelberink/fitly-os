@@ -481,8 +481,23 @@ export async function getClientDashboard(slug: string, params: Record<string, st
   const lastOptimisation = ((log ?? []) as { kind: string; happened_on: string }[]).find((l) => l.kind === "campagnewijziging" || l.kind === "beslissing")?.happened_on ?? null;
   const week = contract ? Math.max(1, Math.floor(daysBetween(contract.start_date, historical && dataEnd ? dataEnd : today) / 7) + 1) : null;
 
+  // Meta delivery for the period: sums first, ratios from the sums. Frequency is Meta's daily frequency,
+  // averaged over days and ads weighted by impressions (reach is not additive, so no period reach).
+  const impr = stats.reduce((t, r) => t + n(r.impressions), 0);
+  const clicks = stats.reduce((t, r) => t + n(r.clicks), 0);
+  const freqImpr = stats.filter((r) => r.freq_avg != null).reduce((t, r) => t + n(r.impressions), 0);
+  const metaPeriod = stats.length
+    ? {
+        impressions: impr, clicks,
+        cpm: impr > 0 ? (k.spend ?? 0) / impr * 1000 : null,
+        ctr: impr > 0 ? clicks / impr : null,
+        frequency: freqImpr > 0 ? stats.filter((r) => r.freq_avg != null).reduce((t, r) => t + n(r.freq_avg) * n(r.impressions), 0) / freqImpr : null,
+        adsWithSpend: stats.filter((r) => n(r.spend) > 0).length,
+      }
+    : null;
+
   return {
-    today, client, contract, terms, period, prevWin, historical, dataEnd, metaSync, ghlSync, summary: s, prev,
+    today, client, contract, terms, period, prevWin, metaPeriod, historical, dataEnd, metaSync, ghlSync, summary: s, prev,
     k, prevK, revenue, prevGhl, weeks, journeys, journeyNotes, prevJourneys, calendars, trend, trendPrev, trendMonth, trendMonthPrev, revenueWeeks, guarantee, forecast, creatives, unusedAssets,
     assets: assetList, links: linkList, ads: adList, campaigns: campaigns ?? [], structure: [...structure.values()],
     activeAds: activeAds.length, activeCampaigns: activeCampaigns.size,
