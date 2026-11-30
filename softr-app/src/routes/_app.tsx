@@ -144,9 +144,21 @@ const NAVIGATION: ReadonlyArray<NavItem> = [
     visibility: TEAM_VISIBILITY,
   },
   {
+    to: '/performance',
+    label: 'Performance Overview',
+    icon: Gauge,
+    visibility: TEAM_VISIBILITY,
+  },
+  {
     to: '/weekly',
-    label: 'Weekly Intelligence',
+    label: 'Client Intelligence',
     icon: CalendarCheck2,
+    visibility: TEAM_VISIBILITY,
+  },
+  {
+    to: '/weekupdates',
+    label: 'Weekupdates',
+    icon: MessageSquareText,
     visibility: TEAM_VISIBILITY,
   },
   {

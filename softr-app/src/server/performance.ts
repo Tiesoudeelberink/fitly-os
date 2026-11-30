@@ -31,9 +31,11 @@ const perfDashboards = defineQuery({
 })
 
 /** The trial: real data for these accounts only. */
-const TRIAL_SLUGS = ['balans-studio-oisterwijk']
+export const TRIAL_SLUGS = ['balans-studio-oisterwijk']
 /** Media buyer per trial account until ClickUp is connected. */
-const BUYER: Record<string, string> = { 'balans-studio-oisterwijk': 'Ties' }
+export const BUYER: Record<string, string> = {
+  'balans-studio-oisterwijk': 'Ties',
+}
 
 export const PERIODS = {
   vorige_week: 'Vorige week',
@@ -136,8 +138,13 @@ function category(d: Period0['decision']): Category {
   return 'Actie nodig'
 }
 
-function balansRow(slug: string, doc: Doc, period: Period): { row: Row; since: string | null; until: string | null } {
-  const key = period === 'vorige_week' ? '7d' : period === 'start' ? 'lifetime' : period
+function balansRow(
+  slug: string,
+  doc: Doc,
+  period: Period,
+): { row: Row; since: string | null; until: string | null } {
+  const key =
+    period === 'vorige_week' ? '7d' : period === 'start' ? 'lifetime' : period
   const p = doc.periods.find((x) => x.key === key)
   const p14 = doc.periods.find((x) => x.key === '14d')
   const decision = p?.decision
@@ -156,7 +163,10 @@ function balansRow(slug: string, doc: Doc, period: Period): { row: Row; since: s
     ctr: null,
     frequency: null,
     activeAds: null,
-    action: decision?.decision === 'behouden' ? 'Geen actie nodig' : (action?.title ?? 'N/B'),
+    action:
+      decision?.decision === 'behouden'
+        ? 'Geen actie nodig'
+        : (action?.title ?? 'N/B'),
     why: action?.why ?? 'Geen beslisregel van toepassing.',
     facts: decision?.facts ?? [],
     evaluateOn: action?.evaluateOn ?? null,
@@ -182,7 +192,8 @@ function balansRow(slug: string, doc: Doc, period: Period): { row: Row; since: s
           locBookings: prev ? prev.activity.locBooked : null,
           clients: prev ? prev.activity.won : null,
         },
-        basisNote: 'Kalenderweek ma–zo: boekingen en klanten die in die week zijn gemaakt. Belpercentage: afgelopen 14 dagen.',
+        basisNote:
+          'Kalenderweek ma–zo: boekingen en klanten die in die week zijn gemaakt. Belpercentage: afgelopen 14 dagen.',
       },
     }
   }
@@ -203,13 +214,16 @@ function balansRow(slug: string, doc: Doc, period: Period): { row: Row; since: s
         locBookings: before(k?.locIntakes ?? null, k?.locIntakesChange),
         clients: before(k?.clients ?? null, k?.clientsChange),
       },
-      basisNote: 'Cohort: locatieboekingen en klanten uit de leads van deze periode (kunnen nog groeien). Belpercentage: afgelopen 14 dagen.',
+      basisNote:
+        'Cohort: locatieboekingen en klanten uit de leads van deze periode (kunnen nog groeien). Belpercentage: afgelopen 14 dagen.',
     },
   }
 }
 
 export const loadPerformance = createServerFn()
-  .validator(z.object({ period: z.enum(['vorige_week', '14d', '30d', 'start']) }))
+  .validator(
+    z.object({ period: z.enum(['vorige_week', '14d', '30d', 'start']) }),
+  )
   .handler(async ({ data }) => {
     const { records } = await ds.list(perfDashboards).limit(100)
     const rows: Row[] = []
@@ -219,7 +233,9 @@ export const loadPerformance = createServerFn()
     for (const r of records) {
       const slug = r.fields.slug ?? ''
       if (!TRIAL_SLUGS.includes(slug) || !r.fields.dashboard) continue
-      const doc = JSON.parse(`${r.fields.dashboard}${r.fields.dashboard2 ?? ''}${r.fields.dashboard3 ?? ''}`) as Doc
+      const doc = JSON.parse(
+        `${r.fields.dashboard}${r.fields.dashboard2 ?? ''}${r.fields.dashboard3 ?? ''}`,
+      ) as Doc
       const b = balansRow(slug, doc, data.period)
       rows.push(b.row)
       since ??= b.since
@@ -249,9 +265,18 @@ export const loadPerformance = createServerFn()
         prev: d.prev,
         action: d.action,
         why: d.why,
-        facts: ['Voorbeelddata: deze cijfers zijn verzonnen om de pagina te vullen.'],
+        facts: [
+          'Voorbeelddata: deze cijfers zijn verzonnen om de pagina te vullen.',
+        ],
         evaluateOn: null,
         basisNote: 'Voorbeelddata – niet echt.',
       })
-    return { period: data.period, label: PERIODS[data.period], since, until, dataEnd, rows }
+    return {
+      period: data.period,
+      label: PERIODS[data.period],
+      since,
+      until,
+      dataEnd,
+      rows,
+    }
   })
