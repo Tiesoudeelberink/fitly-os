@@ -26,6 +26,7 @@ import {
 import { OptionSelect } from '#/components/kit/option-select.tsx'
 import { cn } from '#/lib/utils.ts'
 import { PerformanceHistory } from '#/components/PerformanceHistory.tsx'
+import { GuaranteeBar, TrajectPanel, restText, weekText } from '#/components/TrajectPanel.tsx'
 import {
   CATEGORIES,
   PERIODS,
@@ -127,8 +128,45 @@ type Col = {
   show: (r: Row) => string
   tone?: (r: Row) => string
   help?: string
+  render?: (r: Row) => React.ReactNode
 }
 const COLS: Col[] = [
+  { key: 'traject', label: 'Traject', get: (r) => r.traject?.naam ?? '', show: (r) => r.traject?.naam ?? 'Geen traject', help: 'Huidig traject: eerste 3 maanden met garantie, daarna verlengingen. In te vullen via de actieknop.' },
+  { key: 'trajectWeek', label: 'Week', get: (r) => r.traject?.week ?? null, show: (r) => (r.traject ? weekText(r.traject) : 'N/B'), help: 'Week van het traject op basis van spend: één maand adbudget = één maand. Staat een klant uit, dan loopt de klok niet door.' },
+  { key: 'trajectClients', label: 'Klanten traject', get: (r) => r.traject?.clients ?? null, show: (r) => int(r.traject?.clients ?? null), help: 'Klanten die sinds de start van het traject tekenden (GHL).' },
+  { key: 'trajectRevenue', label: 'Omzet traject', get: (r) => r.traject?.revenue ?? null, show: (r) => eur(r.traject?.revenue ?? null, 0), help: 'Dealwaarde van de klanten die sinds de start van het traject tekenden.' },
+  {
+    key: 'garantie',
+    label: 'Garantie',
+    get: (r) => r.traject?.revenueShare ?? null,
+    show: (r) => (r.traject ? `${pct(r.traject.revenueShare)} van ${eur(r.traject.garantie, 0)}` : 'N/B'),
+    render: (r) =>
+      r.traject ? (
+        <div className="w-36 space-y-0.5 text-left">
+          <div className="flex justify-between text-xs">
+            <span>{pct(r.traject.revenueShare)}</span>
+            <span className="text-muted-foreground">{eur(r.traject.garantie, 0)}</span>
+          </div>
+          <GuaranteeBar t={r.traject} />
+        </div>
+      ) : (
+        'N/B'
+      ),
+    help: 'Omzet van het traject als deel van de garantie. Groen = op schema (omzet loopt voor op de tijd), rood = achter. Het streepje = waar de klant nu staat in de tijd.',
+  },
+  {
+    key: 'garantieRest',
+    label: 'Nog te gaan',
+    get: (r) => r.traject?.remaining ?? null,
+    show: (r) => (r.traject ? restText(r.traject) : 'N/B'),
+    tone: (r) =>
+      r.traject?.onTrack === false
+        ? 'text-destructive font-semibold'
+        : r.traject?.remaining !== undefined && r.traject.remaining !== null && r.traject.remaining <= 0
+          ? 'text-positive font-semibold'
+          : '',
+  },
+  { key: 'trajectEnd', label: 'Einde traject', get: (r) => r.traject?.expectedEnd ?? '', show: (r) => (r.traject?.done ? 'Afgerond: verlengen?' : nl(r.traject?.expectedEnd ?? null)), help: 'Verwachte einddatum bij het spend-tempo van de laatste 4 weken.' },
   {
     key: 'buyer',
     label: 'Buyer',
@@ -246,10 +284,16 @@ const COLS: Col[] = [
   },
 ]
 const PRESETS: Record<string, { label: string; cols: string[] }> = {
+  garantie: {
+    label: 'Garantie & verlenging',
+    cols: ['buyer', 'traject', 'trajectWeek', 'trajectClients', 'trajectRevenue', 'garantie', 'garantieRest', 'trajectEnd'],
+  },
   performance: {
     label: 'Performance',
     cols: [
       'buyer',
+      'trajectWeek',
+      'garantie',
       'spend',
       'leads',
       'cpl',
@@ -290,6 +334,8 @@ const PRESETS: Record<string, { label: string; cols: string[] }> = {
 const STORE = 'fitly.performance.columns'
 const DEFAULT_COLS = [
   'buyer',
+  'trajectWeek',
+  'garantie',
   'spend',
   'leads',
   'cpl',
@@ -744,7 +790,9 @@ function PerformancePage() {
                             c.tone?.(r),
                           )}
                         >
-                          {c.key === 'buyer' ? (
+                          {c.render ? (
+                            c.render(r)
+                          ) : c.key === 'buyer' ? (
                             <span className="rounded bg-muted px-1.5 py-0.5 text-xs">
                               {c.show(r)}
                             </span>
@@ -878,6 +926,12 @@ function PerformancePage() {
                   </p>
                   <p>{panel.why}</p>
                 </div>
+                <TrajectPanel
+                  slug={panel.slug}
+                  views={panel.trajecten.length ? panel.trajecten : panel.traject ? [panel.traject] : []}
+                  records={panel.trajectRecords}
+                  demo={panel.demo}
+                />
                 {panel.facts.length ? (
                   <div>
                     <p className="text-xs font-semibold text-muted-foreground">

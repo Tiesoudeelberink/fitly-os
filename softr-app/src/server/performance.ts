@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { defineQuery } from '@softr/sdk'
 import { ds } from '@softr/sdk/server'
 import { demoHistory, demoRows } from '#/lib/demo-accounts.ts'
+import { loadTrajecten, trajectViews } from '#/server/trajecten.ts'
+import type { Traject, TrajectView } from '#/server/trajecten.ts'
 
 /**
  * Performance Overview – Live Performance. One row per account with the same columns for every account.
@@ -80,6 +82,11 @@ export type Row = {
   facts: string[]
   evaluateOn: string | null
   basisNote: string
+  /** The current phase on the spend clock; null = no traject entered. */
+  traject: TrajectView | null
+  trajecten: TrajectView[]
+  /** The entered trajecten, for editing (real accounts only). */
+  trajectRecords: Traject[]
 }
 
 type Kpi = {
@@ -197,6 +204,9 @@ function balansRow(
       facts: decision?.facts ?? [],
       evaluateOn: action?.evaluateOn ?? null,
       basisNote: BASIS_NOTE,
+      traject: null,
+      trajecten: [],
+      trajectRecords: [],
     },
   }
 }
@@ -217,6 +227,51 @@ async function trialDocs() {
   return docs
 }
 
+/** Made-up phases for the Voorbeeld accounts (never real, never in totals). */
+function demoTraject(id: string): TrajectView | null {
+  const base = {
+    id: null,
+    start: '2026-09-01',
+    maanden: 3,
+    budget: 500,
+    totalSpend: 1500,
+    totalWeeks: 13,
+    expectedEnd: null,
+  }
+  const make = (
+    naam: string,
+    soort: TrajectView['soort'],
+    week: number,
+    garantie: number,
+    revenue: number,
+    clients: number,
+  ): TrajectView => {
+    const spent = Math.round((week - 0.5) * (1500 / 13))
+    const timeShare = spent / 1500
+    const revenueShare = revenue / garantie
+    return {
+      ...base,
+      naam,
+      soort,
+      garantie,
+      spent,
+      week,
+      done: false,
+      clients,
+      revenue,
+      remaining: garantie - revenue,
+      timeShare,
+      revenueShare,
+      onTrack: revenueShare >= 1 || revenueShare >= timeShare,
+    }
+  }
+  if (id === 'demo-fitlab') return make('Traject 1', 'eerste', 9, 6000, 2100, 3)
+  if (id === 'demo-core') return make('Traject 1', 'eerste', 11, 5000, 3900, 5)
+  if (id === 'demo-pulse') return make('Verlenging 1', 'verlenging', 4, 3000, 1240, 1)
+  if (id === 'demo-move') return make('Traject 1', 'eerste', 12, 6000, 8010, 9)
+  return null
+}
+
 export const loadPerformance = createServerFn()
   .validator(
     z.object({ period: z.enum(['vorige_week', '14d', '30d', 'start']) }),
@@ -226,8 +281,26 @@ export const loadPerformance = createServerFn()
     let since: string | null = null
     let until: string | null = null
     let dataEnd: string | null = null
+    const trajecten = await loadTrajecten(TRIAL_SLUGS)
     for (const { slug, doc } of await trialDocs()) {
       const b = balansRow(slug, doc, data.period)
+      const own = trajecten.filter((t) => t.slug === slug)
+      const views = trajectViews(
+        own,
+        (doc.weekly?.weeks ?? []).map((w) => ({
+          since: w.since,
+          until: w.until,
+          complete: w.complete,
+          spend: w.spend,
+          clients: w.activity.won,
+          dealValue: w.activity.dealValue,
+        })),
+        doc.dataEnd,
+      )
+      const end = doc.dataEnd ?? ''
+      b.row.trajecten = views
+      b.row.trajectRecords = own
+      b.row.traject = views.filter((v) => v.start <= end).at(-1) ?? null
       rows.push(b.row)
       since ??= b.since
       until ??= b.until
@@ -261,6 +334,9 @@ export const loadPerformance = createServerFn()
         ],
         evaluateOn: null,
         basisNote: 'Voorbeelddata – niet echt.',
+        traject: demoTraject(d.id),
+        trajecten: [],
+        trajectRecords: [],
       })
     return {
       period: data.period,
