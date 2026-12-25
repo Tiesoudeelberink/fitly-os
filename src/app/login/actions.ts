@@ -2,7 +2,8 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { createClient as createPlainClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/server";
 
 export type LoginState = { status: "idle" | "sent" | "error"; message?: string };
 
@@ -23,10 +24,16 @@ export async function sendLoginLink(_prev: LoginState, form: FormData): Promise<
   if (!inv.data && !prof.data) return { status: "sent" };
   const h = await headers();
   const origin = h.get("origin") ?? `https://${h.get("host")}`;
-  const supabase = await createClient();
+  // Implicit flow: the link carries the session itself, so it works in any browser or device
+  // (a PKCE code only works in the browser that asked for it). /auth/bevestig stores the session.
+  const supabase = createPlainClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false } },
+  );
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: `${origin}/auth/callback`, shouldCreateUser: true },
+    options: { emailRedirectTo: `${origin}/auth/bevestig`, shouldCreateUser: true },
   });
   if (error) {
     return { status: "error", message: "Versturen lukte niet. Probeer het over een minuut opnieuw." };
