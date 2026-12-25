@@ -12,11 +12,15 @@ export async function sendLoginLink(_prev: LoginState, form: FormData): Promise<
   const email = parsed.data.toLowerCase();
   // Only invited people (or existing users) get a link; everyone sees the same answer.
   const admin = createAdminClient();
-  const [{ data: invite }, { data: profile }] = await Promise.all([
+  const [inv, prof] = await Promise.all([
     admin.from("invites").select("email").eq("email", email).maybeSingle(),
     admin.from("profiles").select("email").eq("email", email).maybeSingle(),
   ]);
-  if (!invite && !profile) return { status: "sent" };
+  // Database unreachable (e.g. a paused project): say so instead of pretending a link was sent.
+  if (inv.error || prof.error) {
+    return { status: "error", message: "De database is niet bereikbaar. Probeer het later opnieuw of neem contact op met Ties." };
+  }
+  if (!inv.data && !prof.data) return { status: "sent" };
   const h = await headers();
   const origin = h.get("origin") ?? `https://${h.get("host")}`;
   const supabase = await createClient();
