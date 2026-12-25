@@ -1,6 +1,6 @@
 import {
   Activity, Archive, BookOpen, CalendarCheck, Clapperboard, Gauge, LayoutGrid, ListChecks, MessageSquareText,
-  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Siren, Scale, Briefcase,
+  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Table2, Siren, Scale, Briefcase,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -12,6 +12,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Dagelijks",
     items: [
       { href: "/vandaag", label: "Vandaag", short: "Vandaag", icon: Sun },
+      { href: "/performance", label: "Performance Overview", short: "Performance", icon: Table2 },
       { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
       { href: "/taken", label: "Taken", short: "Taken", icon: ListChecks },
       { href: "/updates", label: "Klantupdates", short: "Updates", icon: MessageSquareText },
@@ -53,7 +54,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 /** Bottom tab bar on phones: the daily essentials plus "Meer". */
 export const MOBILE_TABS: NavItem[] = [
   { href: "/vandaag", label: "Vandaag", short: "Vandaag", icon: Sun },
-  { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
+  { href: "/performance", label: "Performance Overview", short: "Performance", icon: Table2 },
   { href: "/klanten", label: "Klanten", short: "Klanten", icon: Users },
   { href: "/taken", label: "Taken", short: "Taken", icon: CalendarCheck },
   { href: "/meer", label: "Meer", short: "Meer", icon: LayoutGrid },
