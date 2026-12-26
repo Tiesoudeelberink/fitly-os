@@ -15,6 +15,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/performance", label: "Performance Overview", short: "Performance", icon: Table2 },
       { href: "/klantdashboard", label: "Client Intelligence", short: "Intelligence", icon: Brain },
       { href: "/weekly", label: "Weekly Intelligence", short: "Weekly", icon: CalendarRange },
+      { href: "/content-scripts", label: "Content & Scripts", short: "Scripts", icon: Clapperboard },
       { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
       { href: "/taken", label: "Taken", short: "Taken", icon: ListChecks },
       { href: "/updates", label: "Klantupdates", short: "Updates", icon: MessageSquareText },

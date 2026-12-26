@@ -14,14 +14,13 @@ export type Pulse = {
 } | null;
 
 export function ContentPulse({ slug, pulse }: { slug: string; pulse: Pulse }) {
-  void slug;
   return (
     <section className="min-w-0 rounded-2xl border bg-card p-4">
       <header className="mb-3 flex items-center gap-2">
         <Clapperboard className="size-4 shrink-0 text-ai" />
         <h2 className="truncate text-[15px] font-semibold">Content &amp; tests</h2>
-        <Link href="/content" className="ml-auto shrink-0 text-xs text-muted-foreground hover:underline">
-          Content
+        <Link href={`/content-scripts/${slug}?tab=testplan`} className="ml-auto shrink-0 text-xs text-muted-foreground hover:underline">
+          Testplan
         </Link>
       </header>
       {!pulse ? (

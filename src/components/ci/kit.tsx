@@ -79,7 +79,7 @@ export function ClientTabs({ slug, active }: { slug: string; active: "overzicht"
     <nav className="flex gap-1 overflow-x-auto border-b border-border" aria-label="Klant">
       <Link href={`/klantdashboard/${slug}`} className={cn(base, active === "overzicht" ? on : off)}>Overzicht</Link>
       <Link href={`/weekly/${slug}`} className={cn(base, active === "weekly" ? on : off)}>Weekly</Link>
-      <Link href={`/content`} className={cn(base, active === "content" ? on : off)}>Content &amp; Scripts</Link>
+      <Link href={`/content-scripts/${slug}`} className={cn(base, active === "content" ? on : off)}>Content &amp; Scripts</Link>
       <Link href={`/taken`} className={cn(base, active === "taken" ? on : off)}>Taken</Link>
     </nav>
   );
@@ -97,7 +97,7 @@ export function Sheet({ open, onOpenChange, children }: { open: boolean; onOpenC
   return (
     <div className="fixed inset-0 z-50">
       <button type="button" aria-label="Sluiten" className="absolute inset-0 bg-black/30" onClick={() => onOpenChange(false)} />
-      <div className="absolute inset-y-0 right-0 flex w-full justify-end">
+      <div className="pointer-events-none absolute inset-y-0 right-0 flex w-full justify-end [&>*]:pointer-events-auto">
         {children}
         <button type="button" aria-label="Sluiten" onClick={() => onOpenChange(false)} className="absolute top-3 right-3 rounded-md p-1 hover:bg-muted"><X className="size-5" /></button>
       </div>
@@ -105,7 +105,7 @@ export function Sheet({ open, onOpenChange, children }: { open: boolean; onOpenC
   );
 }
 export function SheetContent({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div data-side="right" className={cn("relative h-full w-full max-w-[520px] overflow-y-auto border-l border-border bg-background shadow-xl", className)}>{children}</div>;
+  return <div role="dialog" aria-modal="true" data-side="right" className={cn("relative h-full w-full max-w-[520px] overflow-y-auto border-l border-border bg-background shadow-xl", className)}>{children}</div>;
 }
 export function SheetHeader({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-col gap-1 p-4 pr-12">{children}</div>;
