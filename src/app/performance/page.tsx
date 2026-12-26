@@ -321,7 +321,7 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
               </div>
             ) : null}
             {selected.slug ? (
-              <Link href={`/dashboard/${selected.slug}`} className="block rounded-lg bg-brand px-3 py-2 text-center text-sm font-semibold text-brand-foreground">Open klantdashboard</Link>
+              <Link href={`/klantdashboard/${selected.slug}`} className="block rounded-lg bg-brand px-3 py-2 text-center text-sm font-semibold text-brand-foreground">Open klantdashboard</Link>
             ) : null}
             <p className="text-[11px] text-muted-foreground">{selected.basisNote}</p>
           </div>

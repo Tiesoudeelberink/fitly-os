@@ -1,6 +1,6 @@
 import {
   Activity, Archive, BookOpen, CalendarCheck, Clapperboard, Gauge, LayoutGrid, ListChecks, MessageSquareText,
-  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Table2, Siren, Scale, Briefcase,
+  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Table2, Brain, Siren, Scale, Briefcase,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -13,6 +13,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/vandaag", label: "Vandaag", short: "Vandaag", icon: Sun },
       { href: "/performance", label: "Performance Overview", short: "Performance", icon: Table2 },
+      { href: "/klantdashboard", label: "Client Intelligence", short: "Intelligence", icon: Brain },
       { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
       { href: "/taken", label: "Taken", short: "Taken", icon: ListChecks },
       { href: "/updates", label: "Klantupdates", short: "Updates", icon: MessageSquareText },

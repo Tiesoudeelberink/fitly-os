@@ -24,6 +24,22 @@
   /* AI, charts and experiments in the client dashboard. */
   --ai: #6d4aff;
   --ai-soft: #f2eeff;
+  /* Status tokens of the Client Intelligence pages (ported from the Softr design). */
+  --ai-strong: #4f2fd9;
+  --primary: #fed600;
+  --primary-foreground: #0b0b0c;
+  --accent: #fff8cc;
+  --accent-foreground: #0b0b0c;
+  --destructive: #dc4141;
+  --destructive-soft: #fdebec;
+  --warning: #e9a23b;
+  --warning-strong: #a16207;
+  --warning-soft: #fff4e2;
+  --positive: #159653;
+  --positive-soft: #e8f7ed;
+  --unknown: #9ca3af;
+  --unknown-soft: #f3f4f6;
+  --ring: #e0bd00;
 }
 
 @theme inline {
@@ -44,6 +60,21 @@
   --color-bad: var(--bad);
   --color-ai: var(--ai);
   --color-ai-soft: var(--ai-soft);
+  --color-ai-strong: var(--ai-strong);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-soft: var(--warning-soft);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-unknown: var(--unknown);
+  --color-unknown-soft: var(--unknown-soft);
+  --color-ring: var(--ring);
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 

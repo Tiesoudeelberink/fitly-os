@@ -297,7 +297,7 @@ function AccountWeeks({
         </span>
         {account.slug ? (
           <Link
-            href={`/dashboard/${account.slug}`}
+            href={`/klantdashboard/${account.slug}`}
             className="ml-auto text-xs font-medium underline-offset-2 hover:underline"
           >
             Open klantdashboard ›
