@@ -78,7 +78,7 @@ export function ClientTabs({ slug, active }: { slug: string; active: "overzicht"
   return (
     <nav className="flex gap-1 overflow-x-auto border-b border-border" aria-label="Klant">
       <Link href={`/klantdashboard/${slug}`} className={cn(base, active === "overzicht" ? on : off)}>Overzicht</Link>
-      <Link href={`/dashboard/${slug}?periode=lifetime#weekly`} className={cn(base, active === "weekly" ? on : off)}>Weekly</Link>
+      <Link href={`/weekly/${slug}`} className={cn(base, active === "weekly" ? on : off)}>Weekly</Link>
       <Link href={`/content`} className={cn(base, active === "content" ? on : off)}>Content &amp; Scripts</Link>
       <Link href={`/taken`} className={cn(base, active === "taken" ? on : off)}>Taken</Link>
     </nav>
@@ -120,4 +120,35 @@ export function stamp(v: string | null | undefined): string {
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return "–";
   return new Intl.DateTimeFormat("nl-NL", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Amsterdam" }).format(d);
+}
+
+export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={cn("h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50", className)} {...props} />;
+}
+
+export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea className={cn("flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50", className)} {...props} />;
+}
+
+export function Switch({ checked, onCheckedChange, disabled, ...props }: { checked: boolean; onCheckedChange: (v: boolean) => void; disabled?: boolean; "aria-label"?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onCheckedChange(!checked)} {...props}
+      className={cn("inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50", checked ? "bg-primary" : "bg-input")}>
+      <span className={cn("block size-4 rounded-full bg-background shadow transition-transform", checked ? "translate-x-[calc(100%-2px)]" : "translate-x-0")} />
+    </button>
+  );
+}
+
+/** A small dropdown for a filter or a picker; the empty string stands for no choice. */
+export function OptionSelect({ label, value, options, onChange, allLabel, className }: {
+  label: string; value: string | undefined; options: { value: string; label: string }[];
+  onChange: (v: string | undefined) => void; allLabel?: string; className?: string;
+}) {
+  return (
+    <select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}
+      className={cn("h-9 min-w-40 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50", className)}>
+      {allLabel !== undefined ? <option value="">{allLabel}</option> : null}
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
 }

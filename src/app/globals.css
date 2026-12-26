@@ -40,6 +40,7 @@
   --unknown: #9ca3af;
   --unknown-soft: #f3f4f6;
   --ring: #e0bd00;
+  --input: oklch(0.92 0.004 286.32);
 }
 
 @theme inline {
@@ -75,6 +76,7 @@
   --color-unknown: var(--unknown);
   --color-unknown-soft: var(--unknown-soft);
   --color-ring: var(--ring);
+  --color-input: var(--input);
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 
