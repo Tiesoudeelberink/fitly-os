@@ -84,6 +84,7 @@ export type AiRun = { output: AiOutput; model: string; inputTokens: number; outp
 function explain(e: unknown): Error {
   if (e instanceof Anthropic.APIError) {
     console.error("Fitly AI:", e.status, e.message);
+    if (/credit balance/i.test(e.message)) return new Error("Het Anthropic-tegoed is op. Vul het aan in de Anthropic Console (Plans & Billing) en probeer opnieuw.");
     if (e.status === 401 || e.status === 403) return new Error("De Anthropic API-sleutel is ongeldig of heeft geen toegang. Controleer ANTHROPIC_API_KEY in Vercel.");
     if (e.status === 429) return new Error("Te veel aanvragen of het API-tegoed is op. Probeer het over een paar minuten opnieuw.");
     if (e.status === 529 || (e.status ?? 0) >= 500) return new Error("Anthropic is tijdelijk overbelast. Probeer het over een paar minuten opnieuw.");
