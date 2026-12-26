@@ -1,6 +1,6 @@
 import {
   Activity, Archive, BookOpen, CalendarCheck, Clapperboard, Gauge, LayoutGrid, ListChecks, MessageSquareText,
-  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Table2, Brain, Siren, Scale, Briefcase, CalendarRange,
+  NotebookPen, ShieldCheck, Sun, TrendingUp, Users, UsersRound, BadgeCheck, Sparkles, BarChart3, Bot, Table2, Brain, Siren, Scale, Briefcase, CalendarRange, Film,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -9,16 +9,21 @@ export type NavItem = { href: string; label: string; short: string; icon: Lucide
 /** Only pages that exist and work are listed, grouped by how the team uses them. */
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
-    title: "Dagelijks",
+    title: "Intelligence",
     items: [
-      { href: "/vandaag", label: "Vandaag", short: "Vandaag", icon: Sun },
       { href: "/performance", label: "Performance Overview", short: "Performance", icon: Table2 },
       { href: "/klantdashboard", label: "Client Intelligence", short: "Intelligence", icon: Brain },
       { href: "/weekly", label: "Weekly Intelligence", short: "Weekly", icon: CalendarRange },
       { href: "/content-scripts", label: "Content & Scripts", short: "Scripts", icon: Clapperboard },
-      { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
+    ],
+  },
+  {
+    title: "Dagelijks",
+    items: [
+      { href: "/vandaag", label: "Vandaag", short: "Vandaag", icon: Sun },
       { href: "/taken", label: "Taken", short: "Taken", icon: ListChecks },
       { href: "/updates", label: "Klantupdates", short: "Updates", icon: MessageSquareText },
+      { href: "/command-center", label: "Command Center", short: "Command", icon: Gauge },
       { href: "/ai", label: "Fitly AI", short: "AI", icon: Bot },
     ],
   },
@@ -28,7 +33,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/klanten", label: "Klanten", short: "Klanten", icon: Users },
       { href: "/garanties", label: "Garanties & contracten", short: "Garanties", icon: BadgeCheck },
       { href: "/sales", label: "Sales & funnel", short: "Sales", icon: TrendingUp },
-      { href: "/content", label: "Content & filmdagen", short: "Content", icon: Clapperboard },
+      { href: "/content", label: "Contentplanning", short: "Content", icon: Film },
       { href: "/risico", label: "Risicosignalen", short: "Risico", icon: Siren },
       { href: "/logboek", label: "Logboek", short: "Logboek", icon: NotebookPen },
       { href: "/beslissingen", label: "Beslissingsevaluatie", short: "Beslissingen", icon: Scale },
@@ -58,7 +63,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 export const MOBILE_TABS: NavItem[] = [
   { href: "/vandaag", label: "Vandaag", short: "Vandaag", icon: Sun },
   { href: "/performance", label: "Performance Overview", short: "Performance", icon: Table2 },
-  { href: "/klanten", label: "Klanten", short: "Klanten", icon: Users },
+  { href: "/klantdashboard", label: "Client Intelligence", short: "Klanten", icon: Brain },
   { href: "/taken", label: "Taken", short: "Taken", icon: CalendarCheck },
   { href: "/meer", label: "Meer", short: "Meer", icon: LayoutGrid },
 ];
