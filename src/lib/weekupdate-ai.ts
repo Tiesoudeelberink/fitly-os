@@ -69,7 +69,7 @@ export async function writeWeekupdate(prompt: string): Promise<WriterOut> {
       if (e.status === 429) throw new Error("Te veel AI-verzoeken of het tegoed is op. Probeer het over een minuut opnieuw.");
       if (e.status === 401 || e.status === 403) throw new Error("De Anthropic API-sleutel is ongeldig. Controleer ANTHROPIC_API_KEY in Vercel.");
       if (e.status === 529 || (e.status ?? 0) >= 500) throw new Error("De AI is tijdelijk overbelast. Probeer het over een paar minuten opnieuw.");
-      throw new Error(`De AI kon de aanvraag niet verwerken (code ${e.status ?? "onbekend"}).`);
+      throw new Error(`De AI kon de aanvraag niet verwerken (code ${e.status ?? "onbekend"}: ${e.message.slice(0, 240)}).`);
     }
     if (e instanceof Anthropic.AnthropicError) {
       console.error("Weekupdate AI:", e.message);
